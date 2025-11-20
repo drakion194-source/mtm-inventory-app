@@ -1,0 +1,215 @@
+{% extends 'base.html' %}
+{% block content %}
+<h3>Tồn kho</h3>
+ <form class="row g-2 mb-3" method="get">
+  <input type="hidden" name="search" value="1"/>
+  <div class="col-md-3">
+    <select class="form-select" name="loai" onchange="const b=this.form.querySelector('select[name=thuonghieu]'); if(b){b.value='';}">
+      <option value="">-- Loại --</option>
+      {% for v in loai_options or [] %}
+        <option value="{{ v }}" {{ 'selected' if loai==v else '' }}>{{ v }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-3">
+    <select class="form-select" name="thuonghieu">
+      <option value="">-- Thương hiệu --</option>
+      {% for v in brand_options or [] %}
+        <option value="{{ v }}" {{ 'selected' if thuonghieu==v else '' }}>{{ v }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-3">
+    <input class="form-control" name="ma" placeholder="Mã sản phẩm" value="{{ ma or '' }}" list="ma_list">
+    <datalist id="ma_list">
+      {% for r in rows %}
+        <option value="{{ r.code }}">{{ r.code }}</option>
+      {% endfor %}
+    </datalist>
+  </div>
+  <div class="col-md-3">
+    <input class="form-control" name="tensp" placeholder="Tên sản phẩm" value="{{ tensp or '' }}" list="ten_list">
+    <datalist id="ten_list">
+      {% for r in rows %}
+        <option value="{{ r.name }}">{{ r.name }}</option>
+      {% endfor %}
+    </datalist>
+  </div>
+  <div class="col-md-2">
+    <button class="btn btn-primary w-100" type="submit">Tra cứu</button>
+  </div>
+  {% if search_performed %}
+  <div class="col-md-12 mt-1">
+    {% set _params = request.args.to_dict() %}
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('stock_csv', **_params) }}">Tải CSV</a>
+  </div>
+  {% endif %}
+ </form>
+{% if search_performed %}
+  {% if rows and rows|length > 0 %}
+  <div class="table-responsive" style="overflow-x: auto;">
+    <table class="table table-sm table-striped text-nowrap align-middle">
+      <thead>
+        <tr>
+          <th>Mã SP</th>
+          <th>Tên sản phẩm</th>
+          <th class="text-end">HN</th>
+          <th class="text-end">ĐN</th>
+          <th class="text-end">HCM</th>
+          <th class="text-end">DEMO HN</th>
+          <th class="text-end">DEMO ĐN</th>
+          <th class="text-end">DEMO HCM</th>
+          <th class="text-end">MƯỢN HN</th>
+          <th class="text-end">MƯỢN ĐN</th>
+          <th class="text-end">MƯỢN HCM</th>
+          <th class="text-end">Tổng tồn</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td>{{ r.code }}</td>
+          <td>{{ r.name }}</td>
+          <td class="text-end">{{ r.HN }}</td>
+          <td class="text-end">{{ r.DN }}</td>
+          <td class="text-end">{{ r.HCM }}</td>
+          <td class="text-end">{% if r.DEMO_HN %}<a href="#" class="link-offset-2" data-role="special-detail" data-ma="{{ r.code }}" data-kind="DEMO" data-region="HN">{{ r.DEMO_HN }}</a>{% else %}0{% endif %}</td>
+          <td class="text-end">{% if r.DEMO_DN %}<a href="#" class="link-offset-2" data-role="special-detail" data-ma="{{ r.code }}" data-kind="DEMO" data-region="DN">{{ r.DEMO_DN }}</a>{% else %}0{% endif %}</td>
+          <td class="text-end">{% if r.DEMO_HCM %}<a href="#" class="link-offset-2" data-role="special-detail" data-ma="{{ r.code }}" data-kind="DEMO" data-region="HCM">{{ r.DEMO_HCM }}</a>{% else %}0{% endif %}</td>
+          <td class="text-end">{% if r.MUON_HN %}<a href="#" class="link-offset-2" data-role="special-detail" data-ma="{{ r.code }}" data-kind="MUON" data-region="HN">{{ r.MUON_HN }}</a>{% else %}0{% endif %}</td>
+          <td class="text-end">{% if r.MUON_DN %}<a href="#" class="link-offset-2" data-role="special-detail" data-ma="{{ r.code }}" data-kind="MUON" data-region="DN">{{ r.MUON_DN }}</a>{% else %}0{% endif %}</td>
+          <td class="text-end">{% if r.MUON_HCM %}<a href="#" class="link-offset-2" data-role="special-detail" data-ma="{{ r.code }}" data-kind="MUON" data-region="HCM">{{ r.MUON_HCM }}</a>{% else %}0{% endif %}</td>
+          <td class="text-end fw-semibold">{{ r.total }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="d-flex justify-content-between align-items-center mt-2">
+    <div class="text-muted">Tổng sản phẩm: {{ total }}</div>
+    <div>
+      <nav aria-label="Page navigation">
+        <ul class="pagination mb-0">
+          <li class="page-item {{ 'disabled' if page<=1 else '' }}">
+            {% set _params = request.args.to_dict() %}{% set _ = _params.update({'page': page-1}) %}
+            <a class="page-link" href="{{ url_for('stock_report', **_params) }}">&laquo; Trước</a>
+          </li>
+          {% for p in range(1, total_pages+1) %}
+            {% set _params = request.args.to_dict() %}{% set _ = _params.update({'page': p}) %}
+            <li class="page-item {{ 'active' if p==page else '' }}"><a class="page-link" href="{{ url_for('stock_report', **_params) }}">{{ p }}</a></li>
+          {% endfor %}
+          <li class="page-item {{ 'disabled' if page>=total_pages else '' }}">
+            {% set _params = request.args.to_dict() %}{% set _ = _params.update({'page': page+1}) %}
+            <a class="page-link" href="{{ url_for('stock_report', **_params) }}">Sau &raquo;</a>
+          </li>
+        </ul>
+      </nav>
+    </div>
+    <div class="ms-3 text-muted">Trang {{ page }}/{{ total_pages }}</div>
+    </div>
+  {% else %}
+    <div class="alert alert-warning mt-2">Không tìm thấy sản phẩm phù hợp.</div>
+  {% endif %}
+{% else %}
+  <div class="text-muted">Nhập tiêu chí rồi bấm "Tra cứu" để xem dữ liệu tồn kho.</div>
+{% endif %}
+
+<!-- Modal hiển thị chi tiết DEMO/MƯỢN -->
+<div class="modal fade" id="specialDetailModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Chi tiết <span id="sp_kind"></span> - <span id="sp_region"></span> - <span id="sp_ma"></span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div id="sp_body">Đang tải...</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+      </div>
+    </div>
+  </div>
+  </div>
+
+<script>
+  (function(){
+    async function openSpecialDetail(ma, kind, region){
+      // set headers
+      document.getElementById('sp_kind').textContent = (kind === 'DEMO' ? 'DEMO' : 'MƯỢN');
+      document.getElementById('sp_region').textContent = region;
+      document.getElementById('sp_ma').textContent = ma;
+      const body = document.getElementById('sp_body');
+      body.textContent = 'Đang tải...';
+      try{
+        const u = new URL(window.location.origin + '{{ url_for("special_details") }}');
+        u.searchParams.set('ma', ma);
+        u.searchParams.set('kind', kind);
+        u.searchParams.set('region', region);
+        const resp = await fetch(u.toString(), { credentials: 'same-origin' });
+        if(!resp.ok) throw new Error('Fetch failed');
+        const js = await resp.json();
+        if(!js || !js.ok){ throw new Error(js && js.msg || 'No data'); }
+        if(!js.items || js.items.length === 0){ body.innerHTML = '<div class="alert alert-warning">Không có dữ liệu chi tiết.</div>'; }
+        else {
+          let html = '';
+          js.items.forEach(it => {
+            html += `<div class="mb-3"><h6 class="mb-2">Kho: ${it.warehouse} <span class="badge bg-secondary ms-2">${it.qty}</span></h6>`;
+            const rows = it.serial_details || [];
+            if(rows.length === 0){
+              const serials = (it.serials || []).filter(Boolean);
+              const serialHtml = serials.length ? ('<div style="max-height:160px; overflow:auto"><code>' + serials.map(s=>s).join(', ') + '</code></div>') : '<span class="text-muted">(Không có serial hoặc nhập theo số lượng)</span>';
+              html += `<div>${serialHtml}</div>`;
+            } else {
+              const isMuon = (document.getElementById('sp_kind').textContent || '').toUpperCase() === 'MƯỢN';
+              let thead = isMuon ? '<thead><tr><th>Serial</th><th>Người mượn</th><th>Lý do</th><th>Thời gian</th><th>Từ</th><th>Đến</th></tr></thead>'
+                                  : '<thead><tr><th>Serial</th><th>Khách hàng</th><th>Người cho DEMO</th><th>Thời gian</th><th>Từ</th><th>Đến</th></tr></thead>';
+              html += `<div class="table-responsive"><table class="table table-sm">${thead}<tbody>`;
+              function fmtTs(s){
+                if(!s) return '';
+                try {
+                  const d = new Date(s);
+                  const pad = n=> String(n).padStart(2,'0');
+                  const hh = pad(d.getHours());
+                  const mm = pad(d.getMinutes());
+                  const dd = pad(d.getDate());
+                  const MM = pad(d.getMonth()+1);
+                  const yyyy = d.getFullYear();
+                  return `${hh}:${mm} ${dd}/${MM}/${yyyy}`;
+                } catch(e){ return s; }
+              }
+              rows.forEach(r => {
+                if(isMuon){
+                  html += `<tr><td><code>${r.serial||''}</code></td><td>${r.borrower||''}</td><td>${r.reason||''}</td><td>${fmtTs(r.timestamp)||''}</td><td>${r.from||''}</td><td>${r.to||''}</td></tr>`;
+                } else {
+                  html += `<tr><td><code>${r.serial||''}</code></td><td>${r.customer||''}</td><td>${r.giver||''}</td><td>${fmtTs(r.timestamp)||''}</td><td>${r.from||''}</td><td>${r.to||''}</td></tr>`;
+                }
+              });
+              html += '</tbody></table></div>';
+            }
+            html += '</div>';
+          });
+          body.innerHTML = html;
+        }
+      }catch(e){
+        body.innerHTML = `<div class="alert alert-danger">Lỗi tải dữ liệu: ${e && e.message ? e.message : e}</div>`;
+      }
+      try {
+        const modalEl = document.getElementById('specialDetailModal');
+        const modal = new bootstrap.Modal(modalEl);
+        modal.show();
+      } catch(e) { console.error('Modal error', e); }
+    }
+    document.addEventListener('click', function(ev){
+      const a = ev.target.closest('a[data-role="special-detail"]');
+      if(!a) return;
+      ev.preventDefault();
+      const ma = a.getAttribute('data-ma');
+      const kind = a.getAttribute('data-kind');
+      const region = a.getAttribute('data-region');
+      openSpecialDetail(ma, kind, region);
+    });
+  })();
+ </script>
+{% endblock %}

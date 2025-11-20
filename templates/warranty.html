@@ -1,0 +1,287 @@
+{% extends 'base.html' %}
+{% block content %}
+<h3>Bảo hành</h3>
+<div class="card mb-4">
+  <div class="card-header">Tạo phiếu bảo hành</div>
+  <div class="card-body">
+    <form method="post">
+          <div class="mb-2">
+            <label class="form-label">Serial</label>
+            <div class="input-group">
+              <input class="form-control" name="serial" id="warranty_serial_input" placeholder="Có thể để trống nếu nhập Mã SP">
+              <button class="btn btn-outline-secondary" type="button" id="warranty_lookup_btn">Lấy thông tin</button>
+            </div>
+            <div class="form-text">Nhập Serial rồi nhấn Enter hoặc nút "Lấy thông tin" để tự điền sản phẩm/khách hàng.</div>
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Mã SP</label>
+            <input class="form-control" name="ma" id="warranty_ma_input" placeholder="Có thể để trống nếu nhập Serial">
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Tên SP</label>
+            <input class="form-control" id="warranty_product_name" placeholder="Tự động điền theo Serial" readonly>
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Khách hàng (lần xuất gần nhất)</label>
+            <input class="form-control" name="customer" id="warranty_customer_input" placeholder="Ví dụ: KH-001 - Công ty ABC">
+            <div class="form-text">Có thể sửa lại nếu muốn ghi nhận khách hàng khác.</div>
+          </div>
+          <div class="mb-2 small text-muted">
+            Lần xuất gần nhất: <span id="warranty_last_timestamp">—</span>
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Trạng thái</label>
+            <select class="form-select" name="status">
+              <option value="received">Tiếp nhận</option>
+              <option value="processing">Đang xử lý</option>
+              <option value="done">Hoàn tất</option>
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Phụ kiện kèm theo</label>
+            <textarea class="form-control" rows="2" name="accessories" placeholder="Ghi rõ phụ kiện đi kèm nếu có"></textarea>
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Tình trạng lỗi</label>
+            <textarea class="form-control" rows="3" name="issue" placeholder="Mô tả lỗi khách hàng phản ánh"></textarea>
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Công việc đã thực hiện</label>
+            <textarea class="form-control" rows="3" name="workdone" placeholder="Điền sau khi xử lý hoặc ghi chú ban đầu"></textarea>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Ghi chú</label>
+            <textarea class="form-control" rows="3" name="note"></textarea>
+          </div>
+          <button class="btn btn-primary" type="submit">Tạo phiếu</button>
+    </form>
+  </div>
+</div>
+
+<form class="row g-2 mb-3 align-items-end" method="get">
+  <input type="hidden" name="search" value="1">
+  <div class="col-md-3 col-12">
+    <label class="form-label small mb-1">Serial</label>
+    <input class="form-control" name="serial" value="{{ serial_q }}" placeholder="Ví dụ: SN1234">
+  </div>
+  <div class="col-md-3 col-12">
+    <label class="form-label small mb-1">Khách hàng</label>
+    <input class="form-control" name="cust" value="{{ cust_q }}" placeholder="Tên/ mã KH">
+  </div>
+  <div class="col-md-2 col-6">
+    <label class="form-label small mb-1">Từ ngày</label>
+    <input class="form-control" type="date" name="date_from" value="{{ date_from_q }}">
+  </div>
+  <div class="col-md-2 col-6">
+    <label class="form-label small mb-1">Đến ngày</label>
+    <input class="form-control" type="date" name="date_to" value="{{ date_to_q }}">
+  </div>
+  <div class="col-md-2 col-12">
+    <label class="form-label small mb-1">Trạng thái</label>
+    <select class="form-select" name="st">
+      <option value="" {{ ''==st and 'selected' or '' }}>Tất cả</option>
+      <option value="received" {{ 'received'==st and 'selected' or '' }}>Tiếp nhận</option>
+      <option value="processing" {{ 'processing'==st and 'selected' or '' }}>Đang xử lý</option>
+      <option value="done" {{ 'done'==st and 'selected' or '' }}>Hoàn tất</option>
+    </select>
+  </div>
+  <div class="col-md-2 col-6">
+    <button class="btn btn-secondary w-100" type="submit">Tra cứu</button>
+  </div>
+</form>
+
+{% if not search_performed %}
+  <div class="alert alert-info">Nhập điều kiện tra cứu để hiển thị danh sách phiếu bảo hành.</div>
+{% else %}
+<div class="table-responsive" style="max-height: 480px; overflow-y: auto; overflow-x: auto;">
+  <table class="table table-sm table-striped align-middle text-nowrap">
+    <thead>
+      <tr>
+        <th>Serial</th>
+        <th>Mã SP</th>
+        <th>Tên SP</th>
+        <th>Khách hàng</th>
+        <th>Trạng thái</th>
+        <th>Ngày tạo</th>
+        <th>Ngày hoàn thành</th>
+        <th>Phụ kiện</th>
+        <th>Tình trạng lỗi</th>
+        <th>Công việc</th>
+        <th>Ghi chú</th>
+        <th>Cập nhật</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if rows %}
+      {% for r in rows %}
+      {% set accessories_val = r.get(PREFIX+'accessories') or '' %}
+      {% set issue_val = r.get(PREFIX+'issue') or '' %}
+      {% set work_val = r.get(PREFIX+'workdone') or '' %}
+      {% set note_val = r.get(PREFIX+'note') or '' %}
+      <tr>
+        <td>{{ r[PREFIX+'serial'] }}</td>
+        <td>{{ r[PREFIX+'masanpham'] }}</td>
+        <td>{{ r['_product_name'] }}</td>
+        <td>{{ r.get(PREFIX+'customer') }}</td>
+        <td>{{ r['_status_label'] or r[PREFIX+'status'] }}</td>
+        <td>{{ r['createdon']|fmt_dt }}</td>
+        <td>{{ r[PREFIX+'completedon'] and r[PREFIX+'completedon']|fmt_dt }}</td>
+        <td class="text-nowrap text-truncate" style="max-width: 220px;" title="{{ accessories_val }}">{{ accessories_val }}</td>
+        <td class="text-nowrap text-truncate" style="max-width: 220px;" title="{{ issue_val }}">{{ issue_val }}</td>
+        <td class="text-nowrap text-truncate" style="max-width: 220px;" title="{{ work_val }}">{{ work_val }}</td>
+        <td class="text-nowrap text-truncate" style="max-width: 220px;" title="{{ note_val }}">{{ note_val }}</td>
+        <td>
+          {% set gid = r[PREFIX+'warrantyticketid'] or r['id'] %}
+          <button type="button"
+                  class="btn btn-sm btn-outline-primary"
+                  data-role="open-warranty-update"
+                  data-action="{{ url_for('warranty_update', guid=gid) }}"
+                  data-guid="{{ gid }}"
+                  data-status="{{ r[PREFIX+'status'] }}"
+                  data-note="{{ note_val }}"
+                  data-work="{{ work_val }}">
+            Cập nhật
+          </button>
+        </td>
+      </tr>
+      {% endfor %}
+      {% else %}
+        <tr>
+          <td colspan="12" class="text-center text-muted">Không tìm thấy phiếu nào khớp điều kiện.</td>
+        </tr>
+      {% endif %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="modal fade" id="warrantyUpdateModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <form class="modal-content" method="post">
+      <div class="modal-header">
+        <h5 class="modal-title">Cập nhật phiếu bảo hành</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label">Trạng thái</label>
+            <select class="form-select" name="status" id="warranty_update_status">
+              <option value="">--</option>
+              <option value="received">Tiếp nhận</option>
+              <option value="processing">Đang xử lý</option>
+              <option value="done">Hoàn tất</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Ghi chú</label>
+            <textarea class="form-control" rows="3" name="note" id="warranty_update_note"></textarea>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Công việc đã làm</label>
+            <textarea class="form-control" rows="3" name="workdone" id="warranty_update_work"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+        <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const serialInput = document.getElementById('warranty_serial_input');
+  const maInput = document.getElementById('warranty_ma_input');
+  const productInput = document.getElementById('warranty_product_name');
+  const customerInput = document.getElementById('warranty_customer_input');
+  const lastTs = document.getElementById('warranty_last_timestamp');
+  const lookupBtn = document.getElementById('warranty_lookup_btn');
+  const lookupUrl = "{{ url_for('warranty_lookup') }}";
+
+  function resetInfo() {
+    if (!maInput.value) {
+      maInput.value = '';
+    }
+    productInput.value = '';
+    if (!customerInput.value) {
+      customerInput.value = '';
+    }
+    lastTs.textContent = '—';
+  }
+
+  async function runLookup(autoFillOnly = false) {
+    const serial = serialInput.value.trim();
+    if (!serial) {
+      resetInfo();
+      return;
+    }
+    lookupBtn.disabled = true;
+    try {
+      const resp = await fetch(`${lookupUrl}?serial=${encodeURIComponent(serial)}`);
+      if (!resp.ok) throw new Error('lookup_failed');
+      const data = await resp.json();
+      if (data.ma && (autoFillOnly ? !maInput.value : true)) {
+        maInput.value = data.ma;
+      }
+      productInput.value = data.product_name || '';
+      if (data.customer && (autoFillOnly ? !customerInput.value : true)) {
+        customerInput.value = data.customer;
+      }
+      lastTs.textContent = data.last_timestamp_human || data.last_timestamp || '—';
+    } catch (err) {
+      console.error('Warranty lookup failed', err);
+    } finally {
+      lookupBtn.disabled = false;
+    }
+  }
+
+  if (serialInput) {
+    serialInput.addEventListener('change', () => runLookup(true));
+    serialInput.addEventListener('blur', () => runLookup(true));
+  }
+  if (lookupBtn) {
+    lookupBtn.addEventListener('click', function(evt) {
+      evt.preventDefault();
+      runLookup(false);
+    });
+  }
+
+  const updateModalEl = document.getElementById('warrantyUpdateModal');
+  const updateForm = updateModalEl ? updateModalEl.querySelector('form') : null;
+  const updateStatus = document.getElementById('warranty_update_status');
+  const updateNote = document.getElementById('warranty_update_note');
+  const updateWork = document.getElementById('warranty_update_work');
+  let updateModalInstance = null;
+  if (updateModalEl && typeof bootstrap !== 'undefined') {
+    updateModalInstance = new bootstrap.Modal(updateModalEl);
+  }
+
+  document.addEventListener('click', function(evt) {
+    const btn = evt.target.closest('[data-role="open-warranty-update"]');
+    if (!btn || !updateModalInstance || !updateForm) {
+      return;
+    }
+    evt.preventDefault();
+    const action = btn.getAttribute('data-action');
+    const statusVal = btn.getAttribute('data-status') || '';
+    const noteVal = btn.getAttribute('data-note') || '';
+    const workVal = btn.getAttribute('data-work') || '';
+    if (action) {
+      updateForm.action = action;
+    }
+    if (updateStatus) {
+      updateStatus.value = statusVal;
+    }
+    if (updateNote) {
+      updateNote.value = noteVal;
+    }
+    if (updateWork) {
+      updateWork.value = workVal;
+    }
+    updateModalInstance.show();
+  });
+});
+</script>
+{% endblock %}

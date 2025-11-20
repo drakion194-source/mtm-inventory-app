@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1>QLKHO Web</h1>
+<p class="text-muted">Giao diện web chạy trên SQL.</p>
+<div class="row g-3">
+  <div class="col-md-4">
+    <div class="card"><div class="card-body">
+      <div class="h5">Sản phẩm</div>
+      <div class="display-6">{{ prods_count }}</div>
+      <a href="{{ url_for('products') }}">Xem danh sách</a>
+    </div></div>
+  </div>
+  <div class="col-md-4">
+    <div class="card"><div class="card-body">
+      <div class="h5">Serial</div>
+      <div class="display-6">{{ serials_count }}</div>
+      <a href="{{ url_for('import_serials') }}">Nhập serial</a>
+    </div></div>
+  </div>
+  <div class="col-md-4">
+    <div class="card"><div class="card-body">
+      <div class="h5">Tồn kho (dòng)</div>
+      <div class="display-6">{{ stocks_count }}</div>
+      <a href="{{ url_for('history') }}">Lịch sử</a>
+    </div></div>
+  </div>
+</div>
+{% endblock %}

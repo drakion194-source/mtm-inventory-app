@@ -1,0 +1,153 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>Tra Cứu Lịch sử</h2>
+
+<form method="get" action="{{ url_for('history') }}" class="row g-2 mb-3">
+  <input type="hidden" name="auto_refresh" id="history_auto_refresh" value="0">
+  <div class="col-md-2">
+    <label class="form-label">Loại SP</label>
+    <select class="form-select" name="loai" onchange="document.getElementById('history_auto_refresh').value='1'; this.form.submit();">
+      <option value="">--Tất cả--</option>
+      {% for v in loai_options or [] %}
+        <option value="{{ v }}" {{ 'selected' if loai==v else '' }}>{{ v }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <label class="form-label">Thương hiệu</label>
+    <select class="form-select" name="thuonghieu" onchange="document.getElementById('history_auto_refresh').value='1'; this.form.submit();">
+      <option value="">--Tất cả--</option>
+      {% for v in brand_options or [] %}
+        <option value="{{ v }}" {{ 'selected' if thuonghieu==v else '' }}>{{ v }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <label class="form-label">Mã SP</label>
+    <input class="form-control" name="ma" list="ma_list" value="{{ ma or '' }}" placeholder="Nhập mã hoặc chọn...">
+    <datalist id="ma_list">
+      {% for c in product_codes or [] %}<option value="{{ c }}">{% endfor %}
+    </datalist>
+  </div>
+  <div class="col-md-3">
+    <label class="form-label">Tên SP</label>
+    <input class="form-control" name="tensp" list="tensp_list" value="{{ tensp or '' }}" placeholder="Nhập tên hoặc chọn...">
+    <datalist id="tensp_list">
+      {% for c,n in product_names or [] %}<option value="{{ n }}">{% endfor %}
+    </datalist>
+  </div>
+  <div class="col-md-3">
+    <label class="form-label">Serial</label>
+    <input class="form-control" name="serial" placeholder="Serial" value="{{ serial_q or '' }}">
+  </div>
+  <div class="col-md-2">
+    <label class="form-label">Loại giao dịch</label>
+    <select class="form-select" name="etype">
+      <option value="">Tất cả</option>
+      <option value="import" {{ 'selected' if (request.args.get('etype')=='import') else '' }}>Nhập</option>
+      <option value="export" {{ 'selected' if (request.args.get('etype')=='export') else '' }}>Xuất</option>
+      <option value="demo" {{ 'selected' if (request.args.get('etype')=='demo') else '' }}>Demo</option>
+      <option value="transfer" {{ 'selected' if (request.args.get('etype')=='transfer') else '' }}>Điều chuyển</option>
+      <option value="borrow" {{ 'selected' if (request.args.get('etype')=='borrow') else '' }}>Mượn/Trả</option>
+      <option value="warranty" {{ 'selected' if (request.args.get('etype')=='warranty') else '' }}>Bảo hành</option>
+    </select>
+  </div>
+  <div class="col-md-2">
+    <label class="form-label">Từ ngày</label>
+    <input class="form-control" type="date" name="date_from" value="{{ date_from_q or '' }}">
+  </div>
+  <div class="col-md-2">
+    <label class="form-label">Đến ngày</label>
+    <input class="form-control" type="date" name="date_to" value="{{ date_to_q or '' }}">
+  </div>
+  <div class="col-md-2 align-self-end">
+    <div class="d-grid gap-2">
+      <button class="btn btn-primary" type="submit" onclick="document.getElementById('history_auto_refresh').value='0';">Tra cứu</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('history') }}">Xóa bộ lọc</a>
+    </div>
+  </div>
+</form>
+<div class="mb-3 d-flex gap-2">
+  {% if qs_no_auto %}
+    {% set csv_link = url_for('history') + '?' + qs_no_auto + '&export=csv' %}
+  {% else %}
+    {% set csv_link = url_for('history') + '?export=csv' %}
+  {% endif %}
+  <a class="btn btn-sm btn-outline-success" href="{{ csv_link }}">Export CSV</a>
+</div>
+
+{% if search_performed %}
+  {% if events is defined and events %}
+    <div class="table-responsive">
+      <table class="table table-sm table-striped">
+        <thead>
+          <tr>
+            <th>Thời gian</th>
+            <th>Loại</th>
+            <th>Mã SP</th>
+            <th>Serial</th>
+            <th>Kho đi</th>
+            <th>Kho đến</th>
+            <th>Khách hàng</th>
+            <th>Người cho DEMO</th>
+            <th>Người mượn</th>
+            <th>Lý do mượn</th>
+            <th>Ghi chú</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for e in events %}
+          <tr>
+            <td>{{ e.ts|fmt_dt }}</td>
+            <td>
+              {% if e.type == 'import' %}Nhập
+              {% elif e.type == 'export' %}Xuất
+              {% elif e.type == 'demo' %}Demo
+              {% elif e.type == 'transfer' %}Điều chuyển
+              {% elif e.type == 'borrow' %}Mượn/Trả
+              {% elif e.type == 'warranty' %}Bảo hành
+              {% else %}Khác{% endif %}
+            </td>
+            <td>{{ e.ma }}</td>
+            <td>{{ e.serial }}</td>
+            <td>{{ e.from }}</td>
+            <td>{{ e.to }}</td>
+            <td>{{ e.customer if e.type=='export' else '' }}</td>
+            <td>{{ e.giver if e.type=='demo' else '' }}</td>
+            <td>{{ e.borrower if e.type=='borrow' else '' }}</td>
+            <td>{{ e.reason if e.type=='borrow' else '' }}</td>
+            <td>{{ e.note }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="d-flex justify-content-between align-items-center mt-2">
+      <div class="text-muted">Tổng: {{ total }} bản ghi</div>
+      <div>
+        <nav aria-label="Page navigation">
+          <ul class="pagination mb-0">
+            <li class="page-item {{ 'disabled' if page<=1 else '' }}">
+              {% set _params = request.args.to_dict() %}{% set _dummy = _params.pop('auto_refresh', None) %}{% set _ = _params.update({'page': page-1}) %}
+              <a class="page-link" href="{{ url_for('history', **_params) }}">&laquo; Trước</a>
+            </li>
+            {% for p in range(1, total_pages+1) %}
+              {% set _params = request.args.to_dict() %}{% set _dummy = _params.pop('auto_refresh', None) %}{% set _ = _params.update({'page': p}) %}
+              <li class="page-item {{ 'active' if p==page else '' }}"><a class="page-link" href="{{ url_for('history', **_params) }}">{{ p }}</a></li>
+            {% endfor %}
+            <li class="page-item {{ 'disabled' if page>=total_pages else '' }}">
+              {% set _params = request.args.to_dict() %}{% set _dummy = _params.pop('auto_refresh', None) %}{% set _ = _params.update({'page': page+1}) %}
+              <a class="page-link" href="{{ url_for('history', **_params) }}">Sau &raquo;</a>
+            </li>
+          </ul>
+        </nav>
+      </div>
+    </div>
+  {% else %}
+    <div class="alert alert-warning">Không tìm thấy bản ghi nào với bộ lọc đã nhập.</div>
+  {% endif %}
+{% else %}
+  <div class="text-muted">Nhập tiêu chí rồi bấm "Tra cứu" để xem dữ liệu.</div>
+{% endif %}
+
+{% endblock %}

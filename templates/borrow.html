@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block content %}
+<h3>Mượn/Trả</h3>
+<div class="row">
+  <div class="col-md-5">
+    <div class="card mb-3">
+      <div class="card-header">Ghi nhận mượn/trả</div>
+      <div class="card-body">
+        <form method="post">
+          <div class="mb-2">
+            <label class="form-label">Serial</label>
+            <input class="form-control" name="serial" placeholder="Có thể để trống nếu nhập Mã SP">
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Mã SP</label>
+            <input class="form-control" name="ma" placeholder="Có thể để trống nếu nhập Serial">
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Người mượn/Trả</label>
+            <input class="form-control" name="borrower">
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Ghi chú</label>
+            <textarea class="form-control" rows="3" name="note"></textarea>
+          </div>
+          <button class="btn btn-primary" type="submit">Lưu</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-7">
+    <div class="table-responsive">
+      <table class="table table-sm table-striped">
+        <thead>
+          <tr>
+            <th>Thời gian</th>
+            <th>Mã SP</th>
+            <th>Serial</th>
+            <th>Người mượn/Trả</th>
+            <th>Ghi chú</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <td>{{ r[PREFIX+'timestamp'] }}</td>
+            <td>{{ r[PREFIX+'masanpham'] }}</td>
+            <td>{{ r[PREFIX+'serial'] }}</td>
+            <td>{{ r[PREFIX+'borrower'] }}</td>
+            <td>{{ r[PREFIX+'note'] }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>Nhập Serial</h2>
+
+<!-- Bộ lọc sản phẩm: Loại → Thương hiệu để thu hẹp Mã SP -->
+<form method="get" class="row g-2 mb-3">
+  <div class="col-md-3">
+    <label class="form-label">Loại</label>
+    <select class="form-select" name="loai" onchange="this.form.submit()">
+      <option value="">-- Tất cả --</option>
+      {% for v in loai_options or [] %}
+        <option value="{{ v }}" {{ 'selected' if v==loai else '' }}>{{ v }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-3">
+    <label class="form-label">Thương hiệu</label>
+    <select class="form-select" name="thuonghieu" onchange="this.form.submit()">
+      <option value="">-- Tất cả --</option>
+      {% for v in brand_options or [] %}
+        <option value="{{ v }}" {{ 'selected' if v==thuonghieu else '' }}>{{ v }}</option>
+      {% endfor %}
+    </select>
+  </div>
+</form>
+
+<form method="post" enctype="multipart/form-data" class="row g-3">
+  <div class="col-md-3">
+    <label class="form-label">Mã SP</label>
+    <select class="form-select" name="ma" required>
+      <option value="">-- Chọn mã sản phẩm --</option>
+      {% for code, name in ma_options or [] %}
+        <option value="{{ code }}">{{ code }} - {{ name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-3">
+    <label class="form-label">Kho</label>
+    {% if warehouses and warehouses|length > 0 %}
+      <select class="form-select" name="wh" required>
+        <option value="">-- Chọn kho --</option>
+        {% for w in warehouses %}
+          <option value="{{ w[PREFIX+'warehouseid'] }}">{{ w[PREFIX+'makho'] }} - {{ w[PREFIX+'tenkho'] }}</option>
+        {% endfor %}
+      </select>
+      <div class="form-text">Giá trị gửi: GUID kho; hệ thống tự ánh xạ sang mã kho</div>
+    {% else %}
+      <input class="form-control" name="wh" required placeholder="Nhập mã kho (không có danh sách)">
+    {% endif %}
+  </div>
+  <div class="col-md-3">
+    <label class="form-label">Số lượng (tùy chọn)</label>
+    <input class="form-control" name="qty" type="number" min="0" step="1">
+  </div>
+  <div class="col-12">
+    <label class="form-label">Danh sách serial (mỗi dòng 1 serial, để trống nếu nhập theo số lượng)</label>
+    <textarea class="form-control" name="serials" rows="8"></textarea>
+  </div>
+  <div class="col-md-6">
+    <label class="form-label">Hoặc tải tệp serial (.txt, .csv)</label>
+    <input class="form-control" type="file" name="serial_file" accept=".txt,.csv">
+    <div class="form-text">Nếu chọn tệp, hệ thống sẽ đọc nội dung và điền vào danh sách serial.</div>
+  </div>
+  <div class="col-12">
+    <button class="btn btn-success" type="submit">Nhập</button>
+  </div>
+</form>
+{% endblock %}

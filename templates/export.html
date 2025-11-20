@@ -1,0 +1,380 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>Xuất kho</h2>
+{% if ts %}
+  {% if ma %}
+    {% set delivery_note_url = url_for('delivery_note', ts=ts, cust=cust, ma=ma) %}
+  {% else %}
+    {% set delivery_note_url = url_for('delivery_note', ts=ts, cust=cust) %}
+  {% endif %}
+{% else %}
+  {% set delivery_note_url = '' %}
+{% endif %}
+{% if ts %}
+<div class="alert alert-success" role="alert">
+  Xuất kho đã ghi nhận thành công. Việc in biên bản <strong>không ảnh hưởng</strong> đến kết quả xuất hàng.
+  <a class="alert-link" href="{{ delivery_note_url }}" target="_blank">Mở biên bản in</a>
+  nếu cần.
+</div>
+{% endif %}
+{% if ts and open_flag %}
+<script>
+  (function(){
+    var url = {{ delivery_note_url|tojson }};
+    if(!url) return;
+    setTimeout(function(){
+      try { window.open(url, '_blank'); } catch(e) {}
+    }, 700);
+  })();
+</script>
+{% endif %}
+
+<form method="post" class="vstack gap-3">
+  <div class="card card-body">
+    <div class="row g-3">
+      <div class="col-md-4">
+        <label class="form-label">Kho xuất</label>
+        {% if warehouses %}
+        <select class="form-select" name="wh" id="wh_select" required>
+          <option value="">-- Chọn kho --</option>
+          {% for w in warehouses %}
+            {% set gid = w[PREFIX+'warehouseid'] or w.get('id') %}
+            <option value="{{ gid }}">{{ w[PREFIX+'makho'] }} - {{ w[PREFIX+'tenkho'] }}</option>
+          {% endfor %}
+        </select>
+        {% else %}
+        <input class="form-control" name="wh" placeholder="Nhập mã kho" required>
+        <div class="form-text">Không có danh sách kho, vui lòng nhập mã bằng tay.</div>
+        {% endif %}
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Khách hàng</label>
+        <input class="form-control" id="customer_input" name="customer" list="cust_list" placeholder="VD: C001 hoặc C001 - Công ty ABC">
+        {% if customers %}
+        <datalist id="cust_list">
+          {% for c in customers %}
+            <option value="{{ c[PREFIX+'makhachhang'] }} - {{ c[PREFIX+'tenkhachhang'] }}"></option>
+          {% endfor %}
+        </datalist>
+        <div class="form-text">Nếu chọn khách hàng, ghi chú sẽ tự gắn "KH: ...".</div>
+        <div class="mt-2" id="cust_details" style="display:none;">
+          <div class="card card-body p-2">
+            <div class="row g-2">
+              <div class="col-12"><strong>Mã KH:</strong> <span id="cd_makh"></span></div>
+              <div class="col-12"><strong>Tên KH:</strong> <span id="cd_ten"></span></div>
+              <div class="col-12"><strong>Địa chỉ:</strong> <span id="cd_dc"></span></div>
+            </div>
+            <hr class="my-2" />
+            <div class="form-text mb-2">Có thể cập nhật lại thông tin bên dưới trước khi xuất:</div>
+            <div class="row g-2">
+              <div class="col-md-6">
+                <label class="form-label">Liên hệ</label>
+                <input class="form-control" id="cd_lh_in" name="cust_contact_edit" placeholder="Nhập người liên hệ">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Số điện thoại</label>
+                <input class="form-control" id="cd_sdt_in" name="cust_phone_edit" placeholder="Nhập số điện thoại">
+              </div>
+              <div class="col-12">
+                <label class="form-label">Địa chỉ giao hàng</label>
+                <input class="form-control" id="cd_dcgh_in" name="cust_ship_edit" placeholder="Nhập địa chỉ giao hàng">
+              </div>
+            </div>
+          </div>
+        </div>
+        {% else %}
+        <div class="form-text">Không có danh sách khách hàng để gợi ý.</div>
+        {% endif %}
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Ghi chú</label>
+        <input class="form-control" name="note" placeholder="Ví dụ: Giao khách hàng ABC">
+        <div class="form-text">Nên mô tả mục đích xuất kho, KH sẽ tự động được thêm.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+      <div>
+        <h5 class="mb-0">Danh sách sản phẩm</h5>
+        <div class="form-text">Chọn loại/thương hiệu để lọc. Số lượng phải bằng số dòng serial.</div>
+      </div>
+      <button class="btn btn-sm btn-outline-primary" type="button" id="btn_add_row">+ Thêm dòng</button>
+    </div>
+    <div id="items_container" class="vstack gap-3"></div>
+  </div>
+
+  <div class="text-end">
+    <button class="btn btn-primary" type="submit">Xuất kho</button>
+  </div>
+</form>
+
+{% if customers %}
+<script>
+  (function(){
+    const data = {
+      {% for c in customers %}
+        "{{ c[PREFIX+'makhachhang']|e }}": {
+          code: "{{ c[PREFIX+'makhachhang']|e }}",
+          name: "{{ c[PREFIX+'tenkhachhang']|e }}",
+          contact: "{{ (c[PREFIX+'nguoilienhe'] or '')|e }}",
+          phone: "{{ (c[PREFIX+'sodienthoai'] or '')|e }}",
+          addr: "{{ (c[PREFIX+'diachi'] or '')|e }}",
+          ship: "{{ (c[PREFIX+'diachigiaohang'] or '')|e }}"
+        },
+      {% endfor %}
+    };
+    function updateDetails(val){
+      let code = (val || '').trim();
+      if(code.includes(' - ')) code = code.split(' - ')[0];
+      const info = data[code];
+      const box = document.getElementById('cust_details');
+      if(info){
+        document.getElementById('cd_makh').textContent = info.code;
+        document.getElementById('cd_ten').textContent = info.name;
+        document.getElementById('cd_dc').textContent = info.addr;
+        const lh = document.getElementById('cd_lh_in');
+        const sdt = document.getElementById('cd_sdt_in');
+        const ship = document.getElementById('cd_dcgh_in');
+        if(lh) lh.value = info.contact || '';
+        if(sdt) sdt.value = info.phone || '';
+        if(ship) ship.value = info.ship || '';
+        box.style.display = '';
+      } else {
+        if(box) box.style.display = 'none';
+      }
+    }
+    const input = document.getElementById('customer_input');
+    if(input){
+      input.addEventListener('change', () => updateDetails(input.value));
+      input.addEventListener('keyup', () => updateDetails(input.value));
+    }
+  })();
+</script>
+{% endif %}
+
+<script>
+  (function(){
+    const PRODUCT_CATALOG = {{ (product_catalog or []) | tojson }};
+    const container = document.getElementById('items_container');
+    const addBtn = document.getElementById('btn_add_row');
+    const whSelect = document.getElementById('wh_select');
+
+    const prodMap = {};
+    PRODUCT_CATALOG.forEach(p => {
+      if(p && p.code){
+        prodMap[p.code] = p;
+      }
+    });
+
+    let activeCatalog = PRODUCT_CATALOG.slice();
+    let rowCounter = 0;
+    const rowRegistry = new Set();
+
+    function catalogForFilters(typeVal, brandVal){
+      return activeCatalog.filter(p => (!typeVal || p.loai === typeVal) && (!brandVal || p.brand === brandVal));
+    }
+
+    function brandsForType(typeVal){
+      const bucket = new Set();
+      activeCatalog.forEach(p => {
+        if(!typeVal || p.loai === typeVal){
+          if(p.brand){ bucket.add(p.brand); }
+        }
+      });
+      return Array.from(bucket).sort();
+    }
+
+    function fillBrandSelect(selectEl, typeVal){
+      const prev = selectEl.value;
+      selectEl.innerHTML = '';
+      const optAll = document.createElement('option');
+      optAll.value = '';
+      optAll.textContent = '-- Tất cả --';
+      selectEl.appendChild(optAll);
+      const brands = brandsForType(typeVal);
+      brands.forEach(b => {
+        const opt = document.createElement('option');
+        opt.value = b;
+        opt.textContent = b;
+        selectEl.appendChild(opt);
+      });
+      if(brands.includes(prev)){
+        selectEl.value = prev;
+      } else {
+        selectEl.value = '';
+      }
+    }
+
+    function fillDatalist(dl, products){
+      dl.innerHTML = '';
+      products.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.code;
+        const label = p.name ? `${p.code} - ${p.name}` : p.code;
+        opt.label = label;
+        opt.textContent = label;
+        dl.appendChild(opt);
+      });
+    }
+
+    function countSerialLines(text){
+      if(!text) return 0;
+      return text.split(/\r?\n/).map(s => s.trim()).filter(Boolean).length;
+    }
+
+    function refreshAllRows(){
+      rowRegistry.forEach(row => {
+        row.refreshBrands();
+        row.refreshProducts();
+      });
+    }
+
+    function syncNameField(inputEl, displayEl){
+      const code = (inputEl.value || '').trim();
+      const info = prodMap[code];
+      displayEl.value = info ? (info.name || '') : '';
+    }
+
+    function syncQtyField(serialTa, qtyInput){
+      const n = countSerialLines(serialTa.value);
+      if(n && (!qtyInput.value || parseInt(qtyInput.value, 10) !== n)){
+        qtyInput.value = n;
+      }
+    }
+
+    function makeRow(prefill = {}){
+      rowCounter += 1;
+      const rowId = rowCounter;
+      const wrap = document.createElement('div');
+      wrap.className = 'card card-body p-3';
+      wrap.innerHTML = `
+        <div class="row g-2 align-items-start">
+          <div class="col-md-3">
+            <label class="form-label">Loại</label>
+            <select class="form-select" data-role="row-type">
+              <option value="">-- Tất cả --</option>
+              {% for v in loai_options %}
+              <option value="{{ v }}">{{ v }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Thương hiệu</label>
+            <select class="form-select" data-role="row-brand">
+              <option value="">-- Tất cả --</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Mã SP</label>
+            <input class="form-control" name="ma[]" list="row_codes_${rowId}" placeholder="Nhập hoặc chọn mã" required />
+            <datalist id="row_codes_${rowId}"></datalist>
+            <div class="form-text"><span class="text-muted">VD: ABC-123</span></div>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Số lượng</label>
+            <input class="form-control" name="qty[]" type="number" min="0" step="1" placeholder="0" required />
+            <div class="form-text">= số dòng serial</div>
+          </div>
+          <div class="col-md-1 text-end">
+            <label class="form-label d-block">&nbsp;</label>
+            <button type="button" class="btn btn-outline-danger btn_remove">Xóa</button>
+          </div>
+          <div class="col-12 col-md-6">
+            <label class="form-label">Tên SP</label>
+            <input class="form-control" name="ten_display" readonly />
+          </div>
+          <div class="col-12">
+            <label class="form-label">Serial (mỗi dòng 1 serial)</label>
+            <textarea class="form-control" name="serials[]" rows="3" placeholder="Mỗi dòng 1 serial" required></textarea>
+            <div class="form-text">Số lượng phải bằng số dòng ở đây.</div>
+          </div>
+        </div>
+      `;
+      const typeSelect = wrap.querySelector('[data-role="row-type"]');
+      const brandSelect = wrap.querySelector('[data-role="row-brand"]');
+      const maInput = wrap.querySelector('input[name="ma[]"]');
+      const nameInput = wrap.querySelector('input[name="ten_display"]');
+      const qtyInput = wrap.querySelector('input[name="qty[]"]');
+      const serialTa = wrap.querySelector('textarea[name="serials[]"]');
+      const rmBtn = wrap.querySelector('.btn_remove');
+      const codeList = wrap.querySelector(`#row_codes_${rowId}`);
+
+      const rowState = {
+        refreshBrands: () => fillBrandSelect(brandSelect, typeSelect.value),
+        refreshProducts: () => fillDatalist(codeList, catalogForFilters(typeSelect.value, brandSelect.value)),
+      };
+      rowRegistry.add(rowState);
+
+      typeSelect.addEventListener('change', () => {
+        rowState.refreshBrands();
+        rowState.refreshProducts();
+        syncNameField(maInput, nameInput);
+      });
+      brandSelect.addEventListener('change', () => {
+        rowState.refreshProducts();
+        syncNameField(maInput, nameInput);
+      });
+      maInput.addEventListener('change', () => syncNameField(maInput, nameInput));
+      maInput.addEventListener('keyup', () => syncNameField(maInput, nameInput));
+      serialTa.addEventListener('change', () => syncQtyField(serialTa, qtyInput));
+      serialTa.addEventListener('keyup', () => syncQtyField(serialTa, qtyInput));
+      rmBtn.addEventListener('click', () => {
+        rowRegistry.delete(rowState);
+        container.removeChild(wrap);
+      });
+
+      rowState.refreshBrands();
+      rowState.refreshProducts();
+      if(prefill.ma){ maInput.value = prefill.ma; }
+      if(prefill.qty){ qtyInput.value = prefill.qty; }
+      if(prefill.serials){ serialTa.value = prefill.serials; }
+      syncNameField(maInput, nameInput);
+      syncQtyField(serialTa, qtyInput);
+
+      container.appendChild(wrap);
+      setTimeout(() => { maInput.focus(); }, 0);
+    }
+
+    if(addBtn){
+      addBtn.addEventListener('click', () => makeRow({}));
+    }
+
+    async function updateProductsForWarehouse(whVal){
+      if(!whVal){
+        activeCatalog = PRODUCT_CATALOG.slice();
+        refreshAllRows();
+        return;
+      }
+      try {
+        const u = new URL(window.location.origin + '{{ url_for("products_in_wh") }}');
+        u.searchParams.set('wh', whVal);
+        const resp = await fetch(u.toString(), { credentials: 'same-origin' });
+        if(!resp.ok) throw new Error('Fetch products failed');
+        const js = await resp.json();
+        if(js && js.ok && Array.isArray(js.items) && js.items.length){
+          const allow = new Set(js.items.map(it => it.code));
+          const filtered = PRODUCT_CATALOG.filter(p => allow.has(p.code));
+          activeCatalog = filtered.length ? filtered : PRODUCT_CATALOG.slice();
+        } else {
+          activeCatalog = PRODUCT_CATALOG.slice();
+        }
+      } catch(err){
+        console.error('Failed to update products for warehouse', err);
+        activeCatalog = PRODUCT_CATALOG.slice();
+      }
+      refreshAllRows();
+    }
+
+    if(whSelect){
+      whSelect.addEventListener('change', () => updateProductsForWarehouse(whSelect.value));
+      if(whSelect.value){
+        updateProductsForWarehouse(whSelect.value);
+      }
+    }
+
+    makeRow({});
+  })();
+</script>
+{% endblock %}

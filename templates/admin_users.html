@@ -1,0 +1,232 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h3 class="mb-0">Quản lý người dùng</h3>
+  {% if edit_user %}
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('admin_users') }}">Tạo tài khoản mới</a>
+  {% endif %}
+</div>
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card mb-4">
+      <div class="card-header">Danh sách tài khoản</div>
+      <div class="card-body p-0">
+        <table class="table table-hover mb-0 align-middle">
+          <thead class="table-light">
+            <tr>
+              <th>Tên đăng nhập</th>
+              <th>Trạng thái</th>
+              <th>Quyền</th>
+              <th class="text-end">Hành động</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if users %}
+            {% for u in users %}
+            {% set perms = user_permissions.get(u.id) if user_permissions else {} %}
+            <tr>
+              <td class="fw-semibold">{{ u.username }}</td>
+              <td>
+                {% if u.is_active or u.is_active is none %}
+                <span class="badge bg-success">Kích hoạt</span>
+                {% else %}
+                <span class="badge bg-secondary">Tạm khóa</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if u.is_admin %}
+                  <span class="badge bg-primary">Quản trị viên</span>
+                {% else %}
+                  <div class="small text-muted">
+                    {% set has_perm = False %}
+                    {% for group in perm_groups or [] %}
+                      {% set acts = perms.get(group.key) if perms else {} %}
+                      {% if acts and (acts.get('view') or acts.get('edit')) %}
+                        {% set has_perm = True %}
+                        <div>{{ group.label }}: {% if acts.get('view') %}Xem{% endif %}{% if acts.get('view') and acts.get('edit') %} / {% endif %}{% if acts.get('edit') %}Sửa{% endif %}</div>
+                      {% endif %}
+                    {% endfor %}
+                    {% if not has_perm %}
+                      <em>Chưa cấp quyền</em>
+                    {% endif %}
+                  </div>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                <a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin_users', edit=u.id) }}">Chỉnh sửa</a>
+              </td>
+            </tr>
+            {% endfor %}
+            {% else %}
+            <tr>
+              <td colspan="4" class="text-center text-muted py-4">Chưa có tài khoản nào</td>
+            </tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {% if edit_user %}
+    <div class="card">
+      <div class="card-header">Chỉnh sửa tài khoản: {{ edit_user.username }}</div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('admin_user_update', uid=edit_user.id) }}">
+          <div class="mb-3">
+            <label class="form-label">Tên đăng nhập</label>
+            <input class="form-control" value="{{ edit_user.username }}" disabled>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Đặt lại mật khẩu (nếu cần)</label>
+            <input name="password" type="password" class="form-control" placeholder="Để trống nếu không đổi">
+          </div>
+          <div class="row g-2 mb-3">
+            <div class="col-md-4">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="active" id="editActive" {% if edit_user.is_active %}checked{% endif %}>
+                <label class="form-check-label" for="editActive">Kích hoạt</label>
+              </div>
+            </div>
+            <div class="col-md-8">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="is_admin" id="editIsAdmin" data-permission-target="editPermGrid" {% if edit_user.is_admin %}checked{% endif %}>
+                <label class="form-check-label" for="editIsAdmin">Quản trị viên (toàn quyền)</label>
+              </div>
+            </div>
+          </div>
+          <div class="table-responsive" id="editPermGrid">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th>Chức năng</th>
+                  <th class="text-center">Xem</th>
+                  <th class="text-center">Sửa</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for group in perm_groups or [] %}
+                <tr>
+                  <td>{{ group.label }}</td>
+                  {% set view_checked = edit_permissions.get(group.key, {}).get('view') %}
+                  {% set edit_checked = edit_permissions.get(group.key, {}).get('edit') %}
+                  <td class="text-center">
+                    {% if 'view' in group.actions %}
+                    <div class="form-check justify-content-center d-inline-flex">
+                      <input class="form-check-input" type="checkbox" name="perm_{{ group.key }}_view" id="edit_perm_{{ group.key }}_view" {% if view_checked %}checked{% endif %}>
+                    </div>
+                    {% else %}
+                    <span class="text-muted">-</span>
+                    {% endif %}
+                  </td>
+                  <td class="text-center">
+                    {% if 'edit' in group.actions %}
+                    <div class="form-check justify-content-center d-inline-flex">
+                      <input class="form-check-input" type="checkbox" name="perm_{{ group.key }}_edit" id="edit_perm_{{ group.key }}_edit" {% if edit_checked %}checked{% endif %}>
+                    </div>
+                    {% else %}
+                    <span class="text-muted">-</span>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <div class="text-end">
+            <button class="btn btn-primary" type="submit">Lưu thay đổi</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header">Tạo tài khoản mới</div>
+      <div class="card-body">
+        <form method="post">
+          <div class="mb-3">
+            <label class="form-label">Tên đăng nhập</label>
+            <input name="username" class="form-control" required autocomplete="off">
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Mật khẩu</label>
+            <input name="password" type="password" class="form-control" required autocomplete="new-password">
+          </div>
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" name="active" id="newActive" checked>
+            <label class="form-check-label" for="newActive">Kích hoạt</label>
+          </div>
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" name="is_admin" id="newIsAdmin" data-permission-target="newPermGrid">
+            <label class="form-check-label" for="newIsAdmin">Quản trị viên (toàn quyền)</label>
+          </div>
+          <div class="table-responsive" id="newPermGrid">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th>Chức năng</th>
+                  <th class="text-center">Xem</th>
+                  <th class="text-center">Sửa</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for group in perm_groups or [] %}
+                <tr>
+                  <td>{{ group.label }}</td>
+                  <td class="text-center">
+                    {% if 'view' in group.actions %}
+                    <div class="form-check justify-content-center d-inline-flex">
+                      <input class="form-check-input" type="checkbox" name="perm_{{ group.key }}_view" id="new_perm_{{ group.key }}_view">
+                    </div>
+                    {% else %}
+                    <span class="text-muted">-</span>
+                    {% endif %}
+                  </td>
+                  <td class="text-center">
+                    {% if 'edit' in group.actions %}
+                    <div class="form-check justify-content-center d-inline-flex">
+                      <input class="form-check-input" type="checkbox" name="perm_{{ group.key }}_edit" id="new_perm_{{ group.key }}_edit">
+                    </div>
+                    {% else %}
+                    <span class="text-muted">-</span>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <div class="text-end">
+            <button class="btn btn-primary" type="submit">Tạo tài khoản</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  function bindToggle(toggleId){
+    const toggle = document.getElementById(toggleId);
+    if(!toggle) return;
+    const targetId = toggle.getAttribute('data-permission-target');
+    if(!targetId) return;
+    const grid = document.getElementById(targetId);
+    if(!grid) return;
+    const sync = () => {
+      const disabled = toggle.checked;
+      grid.classList.toggle('opacity-50', disabled);
+      grid.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+        cb.disabled = disabled;
+      });
+    };
+    toggle.addEventListener('change', sync);
+    sync();
+  }
+  bindToggle('newIsAdmin');
+  bindToggle('editIsAdmin');
+})();
+</script>
+{% endblock %}

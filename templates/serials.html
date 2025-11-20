@@ -1,0 +1,161 @@
+{% extends 'base.html' %}
+{% block content %}
+<h3>Thông tin Serial</h3>
+<form class="row g-2 mb-3" method="get">
+  <!-- Loại -->
+  <div class="col-md-2">
+    <select class="form-select" name="loai" onchange="this.form.submit()">
+      <option value="">-- Loại (tất cả) --</option>
+      {% for v in loai_options or [] %}
+        <option value="{{ v }}" {{ 'selected' if v==loai else '' }}>{{ v }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <!-- Thương hiệu -->
+  <div class="col-md-2">
+    <select class="form-select" name="thuonghieu" onchange="this.form.submit()">
+      <option value="">-- Thương hiệu (tất cả) --</option>
+      {% for v in brand_options or [] %}
+        <option value="{{ v }}" {{ 'selected' if v==thuonghieu else '' }}>{{ v }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <!-- Mã sản phẩm -->
+  <div class="col-md-2">
+    <select class="form-select" name="ma">
+      <option value="">-- Mã sản phẩm (tất cả) --</option>
+      {% for code, name in ma_options or [] %}
+        <option value="{{ code }}" {{ 'selected' if code==ma else '' }}>{{ code }} - {{ name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <!-- Serial chứa -->
+  <div class="col-md-2">
+    <input class="form-control" name="serial" placeholder="Serial chứa..." value="{{ serial_q }}">
+  </div>
+  <!-- Kho -->
+  <div class="col-md-2">
+    <select class="form-select" name="wh">
+      <option value="">-- Kho (tất cả) --</option>
+      {% for w in warehouses or [] %}
+        {% set code = w[PREFIX+'makho'] %}
+        <option value="{{ code }}" {{ 'selected' if code==wh else '' }}>{{ code }} - {{ w[PREFIX+'tenkho'] }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <!-- Trạng thái -->
+  <div class="col-md-2">
+    <select class="form-select" name="status">
+      <option value="" {{ ''==status and 'selected' or '' }}>Tất cả</option>
+      <option value="in" {{ 'in'==status and 'selected' or '' }}>Chưa xuất</option>
+      <option value="out" {{ 'out'==status and 'selected' or '' }}>Đã xuất</option>
+    </select>
+  </div>
+  <!-- Phân trang -->
+  <div class="col-md-4">
+    <div class="input-group">
+      <span class="input-group-text">Trang</span>
+      <input class="form-control" name="page" type="number" min="1" value="{{ page }}">
+      <select class="form-select" name="page_size" onchange="this.form.submit()">
+        <option value="20" {{ 20==page_size and 'selected' or '' }}>20</option>
+        <option value="50" {{ 50==page_size and 'selected' or '' }}>50</option>
+        <option value="100" {{ 100==page_size and 'selected' or '' }}>100</option>
+      </select>
+    </div>
+  </div>
+  <div class="col-md-2">
+    <button class="btn btn-primary w-100" type="submit">Lọc</button>
+  </div>
+</form>
+{# Đã chuyển sang select Mã SP theo ma_options; không cần datalist #}
+{% if not has_filter %}
+  <div class="alert alert-info">Vui lòng chọn bộ lọc (Loại/Thương hiệu/Mã SP/Kho/Serial) để hiển thị danh sách serial.</div>
+{% else %}
+  <div class="d-flex align-items-center gap-2 mb-2">
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('serials', loai=loai, thuonghieu=thuonghieu, ma=ma, wh=wh, status=status, serial=serial_q, page=(page-1 if page>1 else 1), page_size=page_size) }}">&laquo; Trang trước</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('serials', loai=loai, thuonghieu=thuonghieu, ma=ma, wh=wh, status=status, serial=serial_q, page=page+1, page_size=page_size) }}">Trang sau &raquo;</a>
+    <span class="ms-2 text-muted">Trang {{ page }} ({{ page_size }} dòng/trang)</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-striped">
+      <thead>
+        <tr>
+          <th>Mã SP</th>
+          <th>Tên SP</th>
+          <th>Serial</th>
+          <th>Kho</th>
+          <th>Tên kho</th>
+          <th>Ngày nhập</th>
+          <th>Ngày xuất</th>
+          <th>Hành động</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        {% set gid = r[PREFIX+'serialid'] or r['id'] %}
+        {% set curr_ma = r[PREFIX+'masanpham'] %}
+        {% set curr_wh = r[PREFIX+'warehouse'] %}
+        <tr>
+          <td>{{ curr_ma }}</td>
+          <td>{{ pmap and pmap.get(curr_ma, '') }}</td>
+          <td>{{ r[PREFIX+'serial'] }}</td>
+          <td>{{ curr_wh }}</td>
+          <td>{{ wmap and wmap.get(curr_wh, '') }}</td>
+          <td>{{ r[PREFIX+'ngaynhap']|fmt_dt }}</td>
+          <td>{{ r[PREFIX+'ngayxuat']|fmt_dt }}</td>
+          <td>
+            <a class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" href="#ser-edit-{{ gid }}" role="button" aria-expanded="false" aria-controls="ser-edit-{{ gid }}">Sửa</a>
+          </td>
+        </tr>
+        <tr class="collapse" id="ser-edit-{{ gid }}">
+          <td colspan="8">
+            <form class="row g-2 align-items-end" method="post" action="{{ url_for('serial_update', guid=gid) }}">
+              <div class="col-md-3">
+                <label class="form-label">Mã SP</label>
+                <select class="form-select form-select-sm" name="ma">
+                  {% set curr_name = pmap and pmap.get(curr_ma, '') %}
+                  <option value="{{ curr_ma }}">{{ curr_ma }}{% if curr_name %} - {{ curr_name }}{% endif %}</option>
+                  {% for code, name in ma_options or [] %}
+                    {% if code != curr_ma %}
+                      <option value="{{ code }}">{{ code }} - {{ name }}</option>
+                    {% endif %}
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Serial</label>
+                <input class="form-control form-control-sm" name="serial" value="{{ r[PREFIX+'serial'] }}">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Kho</label>
+                <select class="form-select form-select-sm" name="wh">
+                  <option value="{{ curr_wh }}">{{ curr_wh }}{% set wname = wmap and wmap.get(curr_wh, '') %}{% if wname %} - {{ wname }}{% endif %}</option>
+                  {% for w in warehouses or [] %}
+                    {% set code = w[PREFIX+'makho'] %}
+                    {% if code != curr_wh %}
+                      <option value="{{ code }}">{{ code }} - {{ w[PREFIX+'tenkho'] }}</option>
+                    {% endif %}
+                  {% endfor %}
+                </select>
+              </div>
+              {# Preserve current filters on submit #}
+              <input type="hidden" name="keep_loai" value="{{ loai }}">
+              <input type="hidden" name="keep_thuonghieu" value="{{ thuonghieu }}">
+              <input type="hidden" name="keep_ma" value="{{ ma }}">
+              <input type="hidden" name="keep_wh" value="{{ wh }}">
+              <input type="hidden" name="keep_status" value="{{ status }}">
+              <input type="hidden" name="keep_serial" value="{{ serial_q }}">
+              <input type="hidden" name="keep_page" value="{{ page }}">
+              <input type="hidden" name="keep_page_size" value="{{ page_size }}">
+              <div class="col-md-2">
+                <button class="btn btn-sm btn-primary w-100" type="submit">Lưu</button>
+              </div>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+{% endblock %}

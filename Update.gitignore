@@ -1,0 +1,27 @@
+# Python cache
+__pycache__/
+*.pyc
+
+# Virtual environments
+venv/
+env/
+
+# Database files
+inventory.db
+*.sqlite
+*.db
+
+# Secrets / env
+.env
+*.pem
+*.key
+
+# IDE configs
+.vscode/
+.idea/
+*.swp
+
+# Archives / backups
+*.zip
+*.bak
+*.backup

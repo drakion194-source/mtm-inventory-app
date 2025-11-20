@@ -1,0 +1,167 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>Điều Chuyển</h2>
+{% if ts %}
+<div class="alert alert-success" role="alert">
+  Đã ghi nhận điều chuyển thành công. Việc in biên bản <strong>không ảnh hưởng</strong> đến kết quả điều chuyển.
+  <a class="alert-link" href="{{ url_for('transfer_note', ts=ts, frm=frm, to=to) }}" target="_blank">Mở biên bản điều chuyển</a>
+  nếu cần.
+</div>
+{% endif %}
+{% if ts and open_flag %}
+<script>
+  (function(){
+    try {
+      var url = {{ url_for('transfer_note', ts=ts, frm=frm, to=to) | tojson }};
+      setTimeout(function(){
+        try { window.open(url, '_blank'); } catch(e) {}
+        try {
+          var u = new URL(window.location.href);
+          u.searchParams.delete('ts');
+          u.searchParams.delete('frm');
+          u.searchParams.delete('to');
+          u.searchParams.delete('open');
+          history.replaceState({}, '', u.toString());
+        } catch(e) {}
+      }, 100);
+    } catch(e) {}
+  })();
+</script>
+{% endif %}
+<form method="post" class="row g-3">
+  <div class="col-md-4">
+    <label class="form-label">Kho đi</label>
+    {% if warehouses and warehouses|length > 0 %}
+      <select class="form-select" name="frm" required>
+        <option value="">-- Chọn kho đi --</option>
+        {% for w in warehouses %}
+          <option value="{{ w[PREFIX+'warehouseid'] }}">{{ w[PREFIX+'makho'] }} - {{ w[PREFIX+'tenkho'] }}</option>
+        {% endfor %}
+      </select>
+    {% else %}
+      <input class="form-control" name="frm" required placeholder="Nhập mã kho (không có danh sách)">
+    {% endif %}
+  </div>
+  <div class="col-md-4">
+    <label class="form-label">Kho đến</label>
+    {% if warehouses and warehouses|length > 0 %}
+      <select class="form-select" name="to" required>
+        <option value="">-- Chọn kho đến --</option>
+        {% for w in warehouses %}
+          <option value="{{ w[PREFIX+'warehouseid'] }}">{{ w[PREFIX+'makho'] }} - {{ w[PREFIX+'tenkho'] }}</option>
+        {% endfor %}
+      </select>
+    {% else %}
+      <input class="form-control" name="to" required placeholder="Nhập mã kho (không có danh sách)">
+    {% endif %}
+  </div>
+
+  <div class="col-12">
+    <hr/>
+    <h5>Danh sách sản phẩm điều chuyển</h5>
+    <div class="form-text mb-2">Chọn mã sản phẩm để hiển thị tên; nhập số lượng và danh sách serial (mỗi dòng 1 serial). Có thể thêm nhiều dòng sản phẩm.</div>
+    <div id="items_container" class="vstack gap-3"></div>
+    <button class="btn btn-sm btn-outline-primary mt-2" type="button" id="btn_add_row">+ Thêm sản phẩm</button>
+    <datalist id="ma_codes">
+      {% for code, name in ma_options or [] %}
+        <option value="{{ code }}">{{ code }} - {{ name }}</option>
+      {% endfor %}
+    </datalist>
+  </div>
+
+  <div class="col-12">
+    <label class="form-label">Ghi chú</label>
+    <input class="form-control" name="note">
+  </div>
+  <div class="col-12">
+    <button class="btn btn-primary" type="submit">Điều chuyển</button>
+  </div>
+</form>
+
+<script>
+  (function(){
+    // Map code -> name for quick display
+    const prodMap = {
+      {% for code, name in ma_options or [] %}
+        "{{ code|e }}": { code: "{{ code|e }}", name: "{{ name|e }}" },
+      {% endfor %}
+    };
+    const container = document.getElementById('items_container');
+    const addBtn = document.getElementById('btn_add_row');
+
+    function countSerialLines(text){
+      if(!text) return 0;
+      return text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).length;
+    }
+
+    function makeRow(prefill){
+      const wrap = document.createElement('div');
+      wrap.className = 'card card-body p-3';
+      wrap.innerHTML = `
+        <div class="row g-2 align-items-start">
+          <div class="col-md-3">
+            <label class="form-label">Mã SP</label>
+            <input class="form-control" name="ma[]" list="ma_codes" placeholder="Nhập hoặc chọn mã" required />
+            <div class="form-text"><span class="text-muted">VD: ABC-123</span></div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Tên SP</label>
+            <input class="form-control" name="ten_display" readonly />
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Số lượng</label>
+            <input class="form-control" name="qty[]" type="number" min="0" step="1" placeholder="0" required />
+            <div class="form-text">= số dòng serial</div>
+          </div>
+          <div class="col-md-3 text-end">
+            <button type="button" class="btn btn-outline-danger mt-4 btn_remove">Xóa dòng</button>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Serial (mỗi dòng 1 serial)</label>
+            <textarea class="form-control" name="serials[]" rows="3" placeholder="Mỗi dòng 1 serial"></textarea>
+            <div class="form-text">Nếu nhập serial, số lượng phải bằng số dòng ở đây. Nếu không nhập serial, hệ thống sẽ điều chuyển theo số lượng.</div>
+          </div>
+        </div>`;
+
+      const maInput = wrap.querySelector('input[name="ma[]"]');
+      const tenInput = wrap.querySelector('input[name="ten_display"]');
+      const qtyInput = wrap.querySelector('input[name="qty[]"]');
+      const serialTa = wrap.querySelector('textarea[name="serials[]"]');
+      const rmBtn = wrap.querySelector('.btn_remove');
+
+      function syncName(){
+        const code = (maInput.value||'').trim();
+        const r = prodMap[code];
+        tenInput.value = r ? r.name : '';
+      }
+      function syncQty(){
+        const n = countSerialLines(serialTa.value);
+        if(n && (!qtyInput.value || parseInt(qtyInput.value,10) !== n)){
+          qtyInput.value = n;
+        }
+      }
+      maInput.addEventListener('change', syncName);
+      maInput.addEventListener('keyup', syncName);
+      serialTa.addEventListener('change', syncQty);
+      serialTa.addEventListener('keyup', syncQty);
+      rmBtn.addEventListener('click', function(){
+        container.removeChild(wrap);
+      });
+
+      if(prefill){
+        if(prefill.ma){ maInput.value = prefill.ma; }
+        if(prefill.ten){ tenInput.value = prefill.ten; }
+        if(prefill.qty){ qtyInput.value = prefill.qty; }
+        if(prefill.serials){ serialTa.value = prefill.serials; }
+      }
+
+      container.appendChild(wrap);
+      setTimeout(()=>{ maInput.focus(); }, 0);
+    }
+
+    addBtn.addEventListener('click', function(){ makeRow({}); });
+    // Start with one empty row
+    makeRow({});
+  })();
+</script>
+{% endblock %}

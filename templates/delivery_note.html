@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Biên bản giao hàng và nghiệm thu</title>
+  <style>
+    :root{
+      --border:#000;
+      --muted:#444;
+      --text:#0a0a0a;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      font-family: Arial, Helvetica, "Liberation Sans", sans-serif;
+      color:var(--text);
+      margin:0; background:#f6f7f9;
+    }
+    .page{ width:210mm; min-height:297mm; margin:10mm auto; background:#fff;
+      padding:10mm 12mm; box-shadow:0 0 0 1px #e5e7eb, 0 4px 20px rgba(0,0,0,.08); }
+    header{ display:flex; align-items:flex-start; gap:10px; }
+    .logo{ width:46mm; height:18mm; display:flex; align-items:center; justify-content:flex-start; }
+    .logo .mark{ width:36px; height:36px; background:linear-gradient(180deg,#1f86ff,#0f5fd9); clip-path:polygon(0 60%,35% 0,72% 60%,35% 60%); opacity:.9; margin-right:6px; border-radius:2px; }
+    .logo .brand{ font-weight:800; letter-spacing:.5px; color:#1f2a44 }
+    .title{ flex:1; text-align:center; margin-top:2mm; }
+    .title h1{ margin:0; font-size:16pt; letter-spacing:.3px; }
+    .title .en{ margin-top:2px; font-size:9pt; font-weight:700; color:#222; }
+    .grid{ display:grid; grid-template-columns:1fr 1fr; gap:6px 6px; margin-top:6mm; }
+    .cell{ border:1px solid var(--border); padding:6px 8px; font-size:10pt; line-height:1.35; }
+    .cell h4{ margin:0 0 4px 0; font-size:10pt }
+    .muted{ color:var(--muted); font-size:9pt }
+    .row{ display:grid; grid-template-columns: 22mm 1fr 28mm 1fr; gap:0; }
+    .row > div{ border:1px solid var(--border); padding:6px 8px; font-size:10pt }
+    .row > div.label{ background:#fafafa; font-weight:700; width:22mm }
+    .row + .row{ border-top:none }
+    .row > div + div{ border-left:none }
+    .table{ width:100%; border-collapse:collapse; font-size:10pt; margin-top:8mm; }
+    .table th, .table td{ border:1px solid var(--border); padding:6px 6px; vertical-align:top; }
+    .table th{ text-align:center; font-weight:700; }
+    .table .center{ text-align:center }
+    .narrow{ width:20mm } .qty{ width:22mm } .unit{ width:20mm } .serial{ width:35mm } .warranty{ width:28mm }
+    .signs{ display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; margin-top:10mm; }
+    .sign{ border:1px solid var(--border); padding:10px 8px; min-height:38mm; }
+    .sign .caption{ font-weight:700; text-align:center; margin-bottom:18mm; }
+    .sign .sigline{ text-align:center; margin-top:10mm; font-weight:700 }
+    .footer-note{ margin-top:6mm; font-size:9.5pt; border-top:1px dashed #666; padding-top:4mm; }
+    @media print{ body{background:#fff} .page{margin:0; box-shadow:none; width:210mm; min-height:297mm; page-break-after:always;} }
+  </style>
+</head>
+<body onload="window.print()">
+  <div class="page">
+    <header>
+      <div class="logo" aria-label="Logo">
+        <div class="mark"></div>
+  <div class="brand">{{ brand_name }}</div>
+      </div>
+      <div class="title">
+        <h1>BIÊN BẢN GIAO HÀNG VÀ NGHIỆM THU</h1>
+        <div class="en">DELIVERY NOTE (FOR WAREHOUSE)</div>
+      </div>
+      <div style="width:46mm"></div>
+    </header>
+
+    <div class="grid">
+      <div class="cell">
+        <h4>{{ company_name or 'CÔNG TY TNHH THƯƠNG MẠI VÀ DỊCH VỤ TỔNG HỢP MULTIMEX VIET NAM' }}</h4>
+        <div class="muted">
+          {% if company_addr %}Địa chỉ (Address): {{ company_addr }}<br/>{% endif %}
+          {% if company_phone %}Điện thoại (Tel): {{ company_phone }}{% endif %}
+        </div>
+      </div>
+      <div class="cell">
+        <div class="row">
+          <div class="label">Kho xuất hàng<br><span class="muted">Warehouse</span></div>
+          <div>{{ wh_display }}</div>
+          <div class="label">Số phiếu<br><span class="muted">Delivery No.</span></div>
+          <div>BBGH-{{ docno }}</div>
+        </div>
+        <div class="row" style="border-top:none">
+          <div class="label">Số HĐ tài chính<br><span class="muted">VAT Invoice No.</span></div>
+          <div>..........</div>
+          <div class="label">Ngày lập phiếu<br><span class="muted">Delivery Date</span></div>
+          <div>{{ dmy }}</div>
+        </div>
+      </div>
+
+      <div class="cell two-col">
+        <h4>ĐẠI DIỆN BÊN NHẬN HÀNG / KHÁCH HÀNG</h4>
+      </div>
+
+      <div class="cell two-col">
+        <div class="row">
+          <div class="label">Tên khách hàng</div>
+          <div>{{ cust_name }}</div>
+          <div class="label">Điện thoại<br><span class="muted">Tel</span></div>
+          <div>{{ cust_phone }}</div>
+        </div>
+        <div class="row" style="border-top:none">
+          <div class="label">Địa chỉ</div>
+          <div>{{ cust_addr }}</div>
+          <div class="label"> </div><div style="display:none"></div>
+        </div>
+        <div class="row" style="border-top:none">
+          <div class="label">Địa chỉ giao hàng</div>
+          <div>{{ cust_ship }}</div>
+          <div class="label"> </div><div style="display:none"></div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:8mm">
+      <table class="table">
+        <thead>
+          <tr>
+            <th class="narrow">STT</th>
+            <th>Tên hàng<br><span class="muted">Description</span></th>
+            <th class="unit">ĐVT</th>
+            <th class="qty">Số lượng<br><span class="muted">Quantity</span></th>
+            <th class="serial">Serial No</th>
+            <th class="warranty">Bảo hành<br><span class="muted">Warranty</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for it in items %}
+          <tr>
+            <td class="center">{{ loop.index }}</td>
+            <td>{{ it.pname or it.ma }}</td>
+            <td class="center">{{ it.donvi }}</td>
+            <td class="center">{{ it.qty }}</td>
+            <td>{% if it.serials and it.serials|length>0 %}{{ it.serials|join('<br/>')|safe }}{% endif %}</td>
+            <td class="center"></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td class="center" colspan="3">Tổng<br/><span class="muted">Total</span></td>
+            <td class="center">{{ total_qty }}</td>
+            <td></td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <div class="signs">
+      <div class="sign">
+        <div class="caption">Kho<br><span class="muted">Warehouse</span></div>
+        <div class="sigline">Ký và ghi rõ họ tên</div>
+      </div>
+      <div class="sign">
+        <div class="caption">Vận chuyển<br><span class="muted">Transportation</span></div>
+        <div class="sigline">Ký và ghi rõ họ tên</div>
+      </div>
+      <div class="sign">
+        <div class="caption">Đại diện Khách hàng nhận<br><span class="muted">Personnel in charge</span></div>
+        <div class="sigline">Ký và ghi rõ họ tên</div>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:6mm">
+      <div class="label">Ngày</div>
+      <div>{{ dmy }}</div>
+      <div class="label">Số trang</div>
+      <div>1/1</div>
+    </div>
+
+    {% if note %}
+      <div class="footer-note">Ghi chú: {{ note }}</div>
+    {% endif %}
+  </div>
+</body>
+</html>
