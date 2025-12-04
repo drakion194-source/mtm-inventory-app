@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Phiếu nhập kho</title>
+  <style>
+    :root {
+      --ink:#0f172a;
+      --muted:#5f6c80;
+      --border:#cdd6f4;
+      --accent:#2563eb;
+      --bg:linear-gradient(135deg,#eef2ff 0%,#fdf2f8 35%,#f8fafc 100%);
+    }
+    * { box-sizing:border-box; }
+    body {
+      font-family:"IBM Plex Sans","Segoe UI",system-ui,-apple-system,sans-serif;
+      margin:0;
+      background:var(--bg);
+      color:var(--ink);
+      min-height:100vh;
+      padding:24px;
+    }
+    .sheet {
+      width:210mm;
+      min-height:297mm;
+      margin:0 auto;
+      background:#fff;
+      border-radius:18px;
+      box-shadow:0 20px 45px rgba(15,23,42,0.15);
+      padding:28px 32px 36px;
+    }
+    header {
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:16px;
+    }
+    .brand-mark {
+      display:flex;
+      align-items:center;
+      gap:0;
+    }
+    .brand-mark img {
+      height:60px;
+      width:auto;
+      display:block;
+    }
+    .title-block h1 {
+      margin:0;
+      font-size:22px;
+      letter-spacing:0.04em;
+    }
+    .title-block p {
+      margin:4px 0 0;
+      color:var(--muted);
+      font-size:13px;
+    }
+    .doc-meta {
+      text-align:right;
+      font-size:13px;
+    }
+    .doc-meta div { margin-bottom:4px; }
+    .meta-grid {
+      display:grid;
+      grid-template-columns:1.2fr 0.8fr;
+      gap:16px;
+      margin-top:20px;
+    }
+    .card {
+      border:1px solid var(--border);
+      border-radius:16px;
+      padding:18px;
+      background:#f8fbff;
+    }
+    .card h3 {
+      margin:0 0 10px;
+      font-size:15px;
+      text-transform:uppercase;
+      letter-spacing:0.05em;
+    }
+    .info-row {
+      display:flex;
+      justify-content:space-between;
+      font-size:14px;
+      margin-bottom:6px;
+    }
+    .info-row span { color:var(--muted); }
+    table.summary {
+      width:100%;
+      border-collapse:collapse;
+      margin-top:24px;
+      font-size:14px;
+    }
+    table.summary th,
+    table.summary td {
+      border:1px solid var(--border);
+      padding:10px;
+      text-align:left;
+    }
+    table.summary th {
+      background:#ecf2ff;
+      font-weight:600;
+    }
+    .serial-block {
+      margin-top:28px;
+      border:1px dashed var(--border);
+      border-radius:16px;
+      padding:18px;
+    }
+    .serial-block h4 {
+      margin:0 0 12px;
+      font-size:15px;
+      letter-spacing:0.04em;
+    }
+    .serial-list {
+      display:flex;
+      flex-wrap:wrap;
+      gap:8px;
+    }
+    .serial-chip {
+      padding:6px 10px;
+      border-radius:999px;
+      background:#e0f2fe;
+      font-size:13px;
+      border:1px solid #bae6fd;
+    }
+    .no-serial {
+      margin:0;
+      font-size:14px;
+      color:var(--muted);
+    }
+    footer {
+      margin-top:36px;
+      display:flex;
+      justify-content:space-between;
+      font-size:13px;
+      color:var(--muted);
+    }
+    footer strong { color:var(--ink); }
+    @media print {
+      body { background:#fff; padding:0; }
+      .sheet { box-shadow:none; border-radius:0; }
+    }
+  </style>
+</head>
+<body onload="setTimeout(function(){ window.print(); }, 400)">
+  <div class="sheet">
+    <header>
+      <div class="brand-mark">
+        <img src="{{ url_for('static', filename='img/multimex_logo.png') }}" alt="Logo Multimex" loading="lazy">
+      </div>
+      <div class="title-block">
+        <h1>PHIẾU NHẬP KHO</h1>
+        <p>Ghi nhận lô hàng nhập ngày {{ dmy }}{% if hm %} lúc {{ hm }}{% endif %}</p>
+      </div>
+      <div class="doc-meta">
+        <div><strong>Mã phiếu:</strong> PN-{{ docno }}</div>
+        <div><strong>Kho nhận:</strong> {{ warehouse_display }}</div>
+        <div><strong>Người lập:</strong> {{ prepared_by or '...' }}</div>
+      </div>
+    </header>
+
+    <div class="meta-grid">
+      <div class="card">
+        <h3>Thông tin công ty</h3>
+        <div class="info-row"><span>Tên</span><b>{{ company_name or 'CÔNG TY TNHH MULTIMEX VIET NAM' }}</b></div>
+        {% if company_addr %}<div class="info-row"><span>Địa chỉ</span><b>{{ company_addr }}</b></div>{% endif %}
+        {% if company_phone %}<div class="info-row"><span>Điện thoại</span><b>{{ company_phone }}</b></div>{% endif %}
+      </div>
+      <div class="card">
+        <h3>Thông tin kho</h3>
+        <div class="info-row"><span>Mã kho</span><b>{{ warehouse_code }}</b></div>
+        <div class="info-row"><span>Tên kho</span><b>{{ warehouse_name or 'Kho chính' }}</b></div>
+        <div class="info-row"><span>Batch timestamp</span><b>{{ ts }}</b></div>
+      </div>
+    </div>
+
+    <table class="summary">
+      <thead>
+        <tr>
+          <th>Mã SP</th>
+          <th>Tên sản phẩm</th>
+          <th>Loại</th>
+          <th>Thương hiệu</th>
+          <th>ĐVT</th>
+          <th>Số lượng</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>{{ ma }}</td>
+          <td>{{ product_name or '---' }}</td>
+          <td>{{ product_type or '---' }}</td>
+          <td>{{ product_brand or '---' }}</td>
+          <td>{{ product_unit or '---' }}</td>
+          <td>{{ qty }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="serial-block">
+      <h4>Serial chi tiết ({{ serial_count }} dòng)</h4>
+      {% if serial_mode == '1' and serial_count > 0 %}
+        <div class="serial-list">
+          {% for s in serials %}
+            <span class="serial-chip">{{ s }}</span>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="no-serial">Phiếu nhập theo số lượng, không có danh sách serial đính kèm.</p>
+      {% endif %}
+    </div>
+
+    <footer>
+      <div><strong>{{ company_name or 'Multimex Viet Nam' }}</strong></div>
+      <div>In tự động từ QLKHO lúc {{ hm or '...' }} ngày {{ dmy }}</div>
+    </footer>
+  </div>
+</body>
+</html>

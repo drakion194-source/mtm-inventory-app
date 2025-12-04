@@ -1,6 +1,21 @@
 {% extends 'base.html' %}
 {% block content %}
 <h3>Tồn kho</h3>
+<style>
+  .stock-table th,
+  .stock-table td {
+    vertical-align: middle;
+  }
+  .stock-table th.group-header {
+    background: #f7f9fc;
+    font-size: 0.85rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .stock-table col.col-code { width: 140px; }
+  .stock-table col.col-name { width: 260px; }
+  .stock-table col.col-qty { width: 90px; }
+</style>
  <form class="row g-2 mb-3" method="get">
   <input type="hidden" name="search" value="1"/>
   <div class="col-md-3">
@@ -48,21 +63,32 @@
 {% if search_performed %}
   {% if rows and rows|length > 0 %}
   <div class="table-responsive" style="overflow-x: auto;">
-    <table class="table table-sm table-striped text-nowrap align-middle">
+    <table class="table table-sm table-striped text-nowrap align-middle stock-table">
+      <colgroup>
+        <col class="col-code">
+        <col class="col-name">
+        <col class="col-qty" span="9">
+        <col class="col-qty">
+      </colgroup>
       <thead>
         <tr>
-          <th>Mã SP</th>
-          <th>Tên sản phẩm</th>
+          <th rowspan="2">Mã SP</th>
+          <th rowspan="2">Tên sản phẩm</th>
+          <th colspan="3" class="text-center group-header">Kho chính</th>
+          <th colspan="3" class="text-center group-header">Kho Demo</th>
+          <th colspan="3" class="text-center group-header">Kho Mượn</th>
+          <th rowspan="2" class="text-end">Tổng tồn</th>
+        </tr>
+        <tr>
           <th class="text-end">HN</th>
           <th class="text-end">ĐN</th>
           <th class="text-end">HCM</th>
-          <th class="text-end">DEMO HN</th>
-          <th class="text-end">DEMO ĐN</th>
-          <th class="text-end">DEMO HCM</th>
-          <th class="text-end">MƯỢN HN</th>
-          <th class="text-end">MƯỢN ĐN</th>
-          <th class="text-end">MƯỢN HCM</th>
-          <th class="text-end">Tổng tồn</th>
+          <th class="text-end">HN</th>
+          <th class="text-end">ĐN</th>
+          <th class="text-end">HCM</th>
+          <th class="text-end">HN</th>
+          <th class="text-end">ĐN</th>
+          <th class="text-end">HCM</th>
         </tr>
       </thead>
       <tbody>

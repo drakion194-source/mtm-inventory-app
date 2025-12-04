@@ -1,220 +1,494 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>Hàng Mượn</h2>
 {% if ts %}
-<div class="alert alert-success" role="alert">
-  Đã ghi nhận chuyển MƯỢN. Việc in <strong>không ảnh hưởng</strong> đến kết quả.
-  <a class="alert-link" href="{{ url_for('transfer_note', ts=ts, frm=frm, to=to) }}" target="_blank">Mở biên bản chuyển MƯỢN</a>
-  nếu cần.
-</div>
+  {% set transfer_note_url = url_for('transfer_note', ts=ts, frm=frm, to=to) %}
+{% else %}
+  {% set transfer_note_url = '' %}
 {% endif %}
-{% if ts and open_flag %}
-<script>
-  (function(){
-    try {
-      var url = {{ url_for('transfer_note', ts=ts, frm=frm, to=to) | tojson }};
-      setTimeout(function(){
-        try { window.open(url, '_blank'); } catch(e) {}
-        try {
-          var u = new URL(window.location.href);
-          u.searchParams.delete('ts');
-          u.searchParams.delete('frm');
-          u.searchParams.delete('to');
-          u.searchParams.delete('open');
-          history.replaceState({}, '', u.toString());
-        } catch(e) {}
-      }, 100);
-    } catch(e) {}
-  })();
+
+<style>
+  .muon-shell{
+    font-family:var(--app-font, 'Space Grotesk','Segoe UI',sans-serif);
+    background:linear-gradient(135deg,#f0fbff 0%,#fef5ff 50%,#ffffff 100%);
+    border-radius:30px;
+    padding:28px;
+    box-shadow:0 25px 70px rgba(15,23,42,.12);
+    margin-bottom:32px;
+  }
+  .muon-hero{
+    display:flex;
+    flex-wrap:wrap;
+    gap:18px;
+    justify-content:space-between;
+    align-items:flex-start;
+    border-bottom:1px solid rgba(15,23,42,.08);
+    padding-bottom:20px;
+    margin-bottom:24px;
+  }
+  .muon-hero h1{ font-size:2.1rem; margin:0; font-weight:700; letter-spacing:.01em; }
+  .muon-hero p{ margin:4px 0 0; color:#475569; max-width:560px; }
+  .muon-chips{ display:flex; flex-wrap:wrap; gap:10px; }
+  .muon-chip{
+    background:#fff;
+    padding:6px 16px;
+    border-radius:999px;
+    font-size:.9rem;
+    border:1px solid rgba(15,23,42,.08);
+    color:#0f172a;
+  }
+  .muon-panel{
+    background:#fff;
+    border-radius:22px;
+    padding:22px;
+    box-shadow:0 12px 30px rgba(15,23,42,.08);
+  }
+  .muon-grid{ display:grid; gap:22px; }
+  @media(min-width:992px){ .muon-grid{ grid-template-columns:1.1fr .9fr; } }
+  .panel-header{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    margin-bottom:18px;
+  }
+  .panel-header h5{ margin:0; font-weight:600; }
+  .panel-subtext{ color:#64748b; font-size:.92rem; }
+  .muon-info-card{
+    border:1px dashed rgba(14,165,233,.4);
+    border-radius:14px;
+    padding:14px;
+    background:#f0fbff;
+    font-size:.9rem;
+    color:#0f172a;
+  }
+  .muon-row{
+    border:1px solid rgba(148,163,184,.4);
+    border-radius:18px;
+    padding:18px;
+    background:#fdfefe;
+    box-shadow:0 6px 18px rgba(15,23,42,.06);
+  }
+  .muon-row .btn-remove{ border-radius:999px; }
+  .muon-footer{ display:flex; justify-content:flex-end; }
+  .muon-footer button{ min-width:220px; padding:14px 28px; font-size:1rem; letter-spacing:.03em; }
+</style>
+
+<div class="muon-shell">
+  <div class="muon-hero">
+    <div>
+      <h1>Điều chuyển hàng mượn</h1>
+      <p>Quản lý việc giao thiết bị cho mượn và thu hồi về kho chính. Chọn đúng kho nguồn/đích để đảm bảo tồn kho chính xác.</p>
+    </div>
+    <div class="muon-chips">
+      <span class="muon-chip">Bước 1 · Chọn kho hợp lệ</span>
+      <span class="muon-chip">Bước 2 · Nhập thông tin mượn</span>
+      <span class="muon-chip">Bước 3 · Thêm sản phẩm & xác nhận</span>
+    </div>
+  </div>
+
+  {% if ts %}
+  <div class="alert alert-success" role="alert">
+    Đã ghi nhận điều chuyển hàng mượn. In biên bản <strong>không</strong> làm thay đổi dữ liệu.
+    <a class="alert-link" href="{{ transfer_note_url }}" target="_blank">Mở biên bản điều chuyển</a> khi cần.
+    {% if frm_display or to_display or cust_display %}
+      <div class="mt-2 small text-dark">
+        {% if frm_display or to_display %}
+        <div><strong>Từ kho:</strong> {{ frm_display or frm or 'N/A' }} → <strong>Đến:</strong> {{ to_display or to or 'N/A' }}</div>
+        {% endif %}
+        {% if cust_display %}
+        <div><strong>Liên quan:</strong> {{ cust_display }}</div>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if ts and open_flag %}
+  <script>
+    (function(){
+      try {
+        const url = {{ transfer_note_url|tojson }};
+        if(!url) return;
+        setTimeout(() => {
+          try { window.open(url,'_blank'); } catch(e) {}
+          try {
+            const u = new URL(window.location.href);
+            ['ts','frm','to','cust','open'].forEach(k => u.searchParams.delete(k));
+            history.replaceState({},'',u.toString());
+          } catch(e) {}
+        }, 350);
+      } catch(e) {}
+    })();
   </script>
-{% endif %}
-<form method="get" class="row g-2 mb-3">
-  <div class="col-md-3">
-    <label class="form-label">Loại</label>
-    <select class="form-select" name="loai" onchange="const b=this.form.querySelector('select[name=thuonghieu]'); if(b){b.value='';} this.form.submit()">
-      <option value="">-- Tất cả --</option>
-      {% for v in loai_options or [] %}
-        <option value="{{ v }}" {{ 'selected' if loai==v else '' }}>{{ v }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <div class="col-md-3">
-    <label class="form-label">Thương hiệu</label>
-    <select class="form-select" name="thuonghieu" onchange="this.form.submit()">
-      <option value="">-- Tất cả --</option>
-      {% for v in brand_options or [] %}
-        <option value="{{ v }}" {{ 'selected' if thuonghieu==v else '' }}>{{ v }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <div class="col-md-3 d-flex align-items-end">
-    <a class="btn btn-outline-secondary" href="{{ url_for('muon_transfer') }}">Xóa bộ lọc</a>
-  </div>
-</form>
-<form method="post" class="row g-3">
-  <div class="col-md-4">
-    <label class="form-label">Kho đi</label>
-    {% if warehouses and warehouses|length > 0 %}
-      <select class="form-select" name="wh" required>
-        <option value="">-- Chọn kho --</option>
-        {% for w in warehouses %}
-          <option value="{{ w[PREFIX+'warehouseid'] }}">{{ w[PREFIX+'makho'] }} - {{ w[PREFIX+'tenkho'] }}</option>
-        {% endfor %}
-      </select>
-    {% else %}
-      <input class="form-control" name="wh" required placeholder="Nhập mã kho (không có danh sách)">
-    {% endif %}
-  </div>
+  {% endif %}
 
-  <div class="col-md-4">
-    <label class="form-label">Kho đến (MƯỢN)</label>
-    {% if muon_warehouses and muon_warehouses|length > 0 %}
-      <select class="form-select" name="dest" id="dest_select" required>
-        <option value="">-- Chọn kho MƯỢN --</option>
-        {% for w in muon_warehouses %}
-          <option value="{{ w[PREFIX+'warehouseid'] }}">{{ w[PREFIX+'makho'] }} - {{ w[PREFIX+'tenkho'] }}</option>
-        {% endfor %}
-      </select>
-    {% else %}
-      <input class="form-control" name="dest" id="dest_select" required placeholder="Nhập mã kho MUON">
-    {% endif %}
-  </div>
+  <form method="post" class="vstack gap-4">
+    <section class="muon-panel muon-grid">
+      <div>
+        <div class="panel-header">
+          <div>
+            <h5>Thiết lập kho & chế độ</h5>
+            <p class="panel-subtext">Kho đi không bao giờ là kho DEMO. Chọn kho chính để giao mượn hoặc kho MƯỢN khi thu hồi.</p>
+          </div>
+        </div>
+        <div class="row g-3">
+          <div class="col-12 col-lg-6">
+            <label class="form-label">Kho đi</label>
+            {% set action_is_return = (default_action == 'RETURN') %}
+            {% set source_list = (muon_warehouses or []) if action_is_return else (warehouses or []) %}
+            {% if source_list %}
+            <select class="form-select" name="wh" id="wh_select" data-placeholder="-- Chọn kho đi --" required>
+              <option value="">-- Chọn kho đi --</option>
+              {% for w in source_list %}
+              {% set wid = w[PREFIX+'warehouseid'] or w.get('id') %}
+              {% set wcode = (w[PREFIX+'makho'] or '').strip() %}
+              {% set selected = '' %}
+              {% if frm and (wcode == frm or wid == frm) %}
+                {% set selected = 'selected' %}
+              {% endif %}
+              <option value="{{ wid or wcode }}" {{ selected }}>{{ wcode }} - {{ w[PREFIX+'tenkho'] }}</option>
+              {% endfor %}
+            </select>
+            {% else %}
+            <input class="form-control" name="wh" id="wh_select" required placeholder="Nhập mã kho đi (không có danh sách)">
+            {% endif %}
+            <div class="form-text">Chỉ gồm kho chính hoặc kho MƯỢN tương ứng, không có kho DEMO.</div>
+          </div>
+          <div class="col-12 col-lg-6">
+            <label class="form-label">Kho đến</label>
+            {% set dest_list = (warehouses or []) if action_is_return else (muon_warehouses or []) %}
+            {% if dest_list %}
+            <select class="form-select" name="dest" id="dest_select" data-placeholder="-- Chọn kho đến --" required>
+              <option value="">-- Chọn kho đến --</option>
+              {% for w in dest_list %}
+              {% set wid = w[PREFIX+'warehouseid'] or w.get('id') %}
+              {% set wcode = (w[PREFIX+'makho'] or '').strip() %}
+              {% set selected = '' %}
+              {% if to and (wcode == to or wid == to) %}
+                {% set selected = 'selected' %}
+              {% endif %}
+              <option value="{{ wid or wcode }}" {{ selected }}>{{ wcode }} - {{ w[PREFIX+'tenkho'] }}</option>
+              {% endfor %}
+            </select>
+            {% else %}
+            <input class="form-control" name="dest" id="dest_select" required placeholder="Nhập mã kho đến">
+            {% endif %}
+            <div class="form-text">Giao mượn ⇒ đến kho MƯỢN. Thu hồi ⇒ về kho chính.</div>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Chế độ</label>
+            <select class="form-select" name="action" id="action_select">
+              <option value="MUON" {% if default_action != 'RETURN' %}selected{% endif %}>Giao cho mượn</option>
+              <option value="RETURN" {% if default_action == 'RETURN' %}selected{% endif %}>Thu hồi về kho</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="panel-header">
+          <div>
+            <h5>Thông tin mượn</h5>
+            <p class="panel-subtext">Người mượn và lý do là bắt buộc để lưu lịch sử rõ ràng.</p>
+          </div>
+        </div>
+        <div class="row g-3">
+          <div class="col-12">
+            <label class="form-label">Người mượn</label>
+            <input class="form-control" name="borrower" required placeholder="Nhập tên người mượn">
+          </div>
+          <div class="col-12">
+            <label class="form-label">Lý do mượn</label>
+            <input class="form-control" name="reason" required placeholder="VD: Test nội bộ, hỗ trợ dự án ...">
+          </div>
+          <div class="col-12">
+            <label class="form-label">Khách hàng / Đơn vị liên quan (tuỳ chọn)</label>
+            <input class="form-control" name="cust" list="cust_list" placeholder="VD: C001 hoặc C001 - Công ty ABC" value="{{ cust or '' }}">
+            {% if customers %}
+            <datalist id="cust_list">
+              {% for code, name in customers %}
+              <option value="{{ code }} - {{ name }}"></option>
+              {% endfor %}
+            </datalist>
+            <div class="form-text">Thông tin này dùng để hiển thị trong biên bản và ghi chú.</div>
+            {% else %}
+            <div class="form-text">Chưa có danh sách khách hàng để gợi ý.</div>
+            {% endif %}
+          </div>
+        <div class="col-12">
+          <div class="muon-info-card">
+            <strong>Mẹo:</strong> giữ nguyên chế độ "Giao cho mượn" khi chuyển từ kho chính → kho MƯỢN. Khi thu hồi, đổi sang "Thu hồi về kho" để tự hoán đổi Kho đi/Kho đến.
+          </div>
+        </div>
+      </div>
+    </section>
 
-  <div class="col-md-4">
-    <label class="form-label">Hành động</label>
-    <select class="form-select" name="action" id="action_select">
-      <option value="MUON">Mượn</option>
-      <option value="RETURN">Trả</option>
-    </select>
-  </div>
+    <section class="muon-panel">
+      <div class="panel-header">
+        <div>
+          <h5>Danh sách sản phẩm</h5>
+          <p class="panel-subtext">Lọc nhanh theo Loại/Thương hiệu rồi chọn mã sản phẩm. Serial có thể bỏ trống nếu chỉ mượn theo số lượng.</p>
+        </div>
+        <button class="btn btn-outline-primary" type="button" id="btn_add_row">+ Thêm dòng</button>
+      </div>
+      <div id="items_container" class="vstack gap-3"></div>
+    </section>
 
-  <div class="col-md-4">
-    <label class="form-label">Người mượn</label>
-    <input class="form-control" name="borrower" required placeholder="Nhập tên người mượn">
-  </div>
-  <div class="col-md-4">
-    <label class="form-label">Lý do mượn</label>
-    <input class="form-control" name="reason" required placeholder="Nhập lý do mượn">
-  </div>
+    <section class="muon-panel">
+      <div class="panel-header">
+        <h5>Ghi chú thêm</h5>
+      </div>
+      <textarea class="form-control" name="note" rows="2" placeholder="Ví dụ: Mượn để chạy thử dự án, hoàn trả sau 7 ngày..."></textarea>
+    </section>
 
-  <div class="col-12">
-    <hr/>
-    <h5>Danh sách sản phẩm</h5>
-    <div class="form-text mb-2">Chọn mã sản phẩm để hiển thị tên; nhập số lượng và danh sách serial (mỗi dòng 1 serial). Có thể thêm nhiều dòng sản phẩm.</div>
-    <div id="items_container" class="vstack gap-3"></div>
-    <button class="btn btn-sm btn-outline-primary mt-2" type="button" id="btn_add_row">+ Thêm sản phẩm</button>
-    <datalist id="ma_codes">
-      {% for code, name in ma_options or [] %}
-        <option value="{{ code }}">{{ code }} - {{ name }}</option>
-      {% endfor %}
-    </datalist>
-  </div>
-
-  <div class="col-12">
-    <label class="form-label">Ghi chú</label>
-    <input class="form-control" name="note">
-  </div>
-  <div class="col-12">
-    <button class="btn btn-primary" type="submit">Chuyển MƯỢN</button>
-  </div>
-</form>
+    <div class="muon-footer">
+      <button class="btn btn-primary" type="submit">Xác nhận điều chuyển</button>
+    </div>
+  </form>
+</div>
 
 <script>
   (function(){
-    const prodMap = {
-      {% for code, name in ma_options or [] %}
-        "{{ code|e }}": { code: "{{ code|e }}", name: "{{ name|e }}" },
-      {% endfor %}
-    };
-    // Build JS lists of warehouses for dynamic select swapping
-    const mainWhs = [
+    const MAIN_WAREHOUSES = [
       {% for w in warehouses or [] %}
-        { id: "{{ w[PREFIX+'warehouseid'] }}", code: "{{ w[PREFIX+'makho'] }}", label: "{{ w[PREFIX+'makho'] }} - {{ w[PREFIX+'tenkho'] }}" },
+      {
+        id: "{{ (w[PREFIX+'warehouseid'] or w.get('id') or '')|e }}",
+        code: "{{ (w[PREFIX+'makho'] or '')|e }}",
+        label: "{{ (w[PREFIX+'makho'] or '')|e }} - {{ (w[PREFIX+'tenkho'] or '')|e }}"
+      },
       {% endfor %}
     ];
-    const muonWhs = [
+    const MUON_WAREHOUSES = [
       {% for w in muon_warehouses or [] %}
-        { id: "{{ w[PREFIX+'warehouseid'] }}", code: "{{ w[PREFIX+'makho'] }}", label: "{{ w[PREFIX+'makho'] }} - {{ w[PREFIX+'tenkho'] }}" },
+      {
+        id: "{{ (w[PREFIX+'warehouseid'] or w.get('id') or '')|e }}",
+        code: "{{ (w[PREFIX+'makho'] or '')|e }}",
+        label: "{{ (w[PREFIX+'makho'] or '')|e }} - {{ (w[PREFIX+'tenkho'] or '')|e }}"
+      },
       {% endfor %}
     ];
+    const defaultAction = {{ (default_action or 'MUON')|tojson }};
+    const initialFrm = {{ (frm or '')|tojson }};
+    const initialTo = {{ (to or '')|tojson }};
+
+    const whSelect = document.getElementById('wh_select');
+    const destSelect = document.getElementById('dest_select');
+    const actionSelect = document.getElementById('action_select');
+
+    function renderOptions(selectEl, list, preferredCode){
+      if(!selectEl) return;
+      const placeholder = selectEl.getAttribute('data-placeholder') || '-- Chọn --';
+      selectEl.innerHTML = '';
+      const emptyOpt = document.createElement('option');
+      emptyOpt.value = '';
+      emptyOpt.textContent = placeholder;
+      selectEl.appendChild(emptyOpt);
+      list.forEach(item => {
+        const opt = document.createElement('option');
+        opt.value = item.id || item.code || '';
+        opt.textContent = item.label;
+        if(preferredCode && (item.code === preferredCode || opt.value === preferredCode)){
+          opt.selected = true;
+        }
+        selectEl.appendChild(opt);
+      });
+    }
+
+    function syncWarehouseSelects(useInitial){
+      if(!actionSelect) return;
+      const mode = (actionSelect.value || 'MUON').toUpperCase();
+      const sourceList = mode === 'RETURN' ? MUON_WAREHOUSES : MAIN_WAREHOUSES;
+      const destList = mode === 'RETURN' ? MAIN_WAREHOUSES : MUON_WAREHOUSES;
+      const srcPref = useInitial ? initialFrm : '';
+      const destPref = useInitial ? initialTo : '';
+      renderOptions(whSelect, sourceList, srcPref);
+      renderOptions(destSelect, destList, destPref);
+    }
+
+    syncWarehouseSelects(true);
+    if(actionSelect){
+      actionSelect.addEventListener('change', () => syncWarehouseSelects(false));
+      if(defaultAction && actionSelect.value !== defaultAction){
+        actionSelect.value = defaultAction;
+        syncWarehouseSelects(true);
+      }
+    }
+  })();
+</script>
+
+<script>
+  (function(){
+    const PRODUCT_CATALOG = {{ (product_catalog or []) | tojson }};
     const container = document.getElementById('items_container');
     const addBtn = document.getElementById('btn_add_row');
 
-    function countSerialLines(text){ if(!text) return 0; return text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).length; }
-    function makeRow(prefill){
+    const prodMap = {};
+    PRODUCT_CATALOG.forEach(p => {
+      if(p && p.code){ prodMap[p.code] = p; }
+    });
+
+    let activeCatalog = PRODUCT_CATALOG.slice();
+    let rowCounter = 0;
+    const rowRegistry = new Set();
+
+    function catalogForFilters(typeVal, brandVal){
+      return activeCatalog.filter(p => (!typeVal || p.loai === typeVal) && (!brandVal || p.brand === brandVal));
+    }
+    function brandsForType(typeVal){
+      const bucket = new Set();
+      activeCatalog.forEach(p => {
+        if(!typeVal || p.loai === typeVal){
+          if(p.brand){ bucket.add(p.brand); }
+        }
+      });
+      return Array.from(bucket).sort();
+    }
+    function fillBrandSelect(selectEl, typeVal){
+      const prev = selectEl.value;
+      selectEl.innerHTML = '';
+      const optAll = document.createElement('option');
+      optAll.value = '';
+      optAll.textContent = '-- Tất cả --';
+      selectEl.appendChild(optAll);
+      const brands = brandsForType(typeVal);
+      brands.forEach(b => {
+        const opt = document.createElement('option');
+        opt.value = b;
+        opt.textContent = b;
+        selectEl.appendChild(opt);
+      });
+      if(brands.includes(prev)){
+        selectEl.value = prev;
+      } else {
+        selectEl.value = '';
+      }
+    }
+    function fillDatalist(dl, products){
+      dl.innerHTML = '';
+      products.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.code;
+        const label = p.name ? `${p.code} - ${p.name}` : p.code;
+        opt.label = label;
+        opt.textContent = label;
+        dl.appendChild(opt);
+      });
+    }
+    function countSerialLines(text){
+      if(!text) return 0;
+      return text.split(/\r?\n/).map(s => s.trim()).filter(Boolean).length;
+    }
+    function refreshAllRows(){
+      rowRegistry.forEach(row => {
+        row.refreshBrands();
+        row.refreshProducts();
+      });
+    }
+    function syncNameField(inputEl, displayEl){
+      const code = (inputEl.value || '').trim();
+      const info = prodMap[code];
+      displayEl.value = info ? (info.name || '') : '';
+    }
+    function syncQtyField(serialTa, qtyInput){
+      const n = countSerialLines(serialTa.value);
+      if(n && (!qtyInput.value || parseInt(qtyInput.value,10) !== n)){
+        qtyInput.value = n;
+      }
+    }
+
+    function makeRow(prefill = {}){
+      rowCounter += 1;
+      const rowId = rowCounter;
       const wrap = document.createElement('div');
-      wrap.className = 'card card-body p-3';
+      wrap.className = 'muon-row';
       wrap.innerHTML = `
         <div class="row g-2 align-items-start">
           <div class="col-md-3">
-            <label class="form-label">Mã SP</label>
-            <input class="form-control" name="ma[]" list="ma_codes" placeholder="Nhập hoặc chọn mã" required />
-            <div class="form-text"><span class="text-muted">VD: ABC-123</span></div>
+            <label class="form-label">Loại</label>
+            <select class="form-select" data-role="row-type">
+              <option value="">-- Tất cả --</option>
+              {% for v in loai_options or [] %}
+              <option value="{{ v }}">{{ v }}</option>
+              {% endfor %}
+            </select>
           </div>
-          <div class="col-md-4">
-            <label class="form-label">Tên SP</label>
-            <input class="form-control" name="ten_display" readonly />
+          <div class="col-md-3">
+            <label class="form-label">Thương hiệu</label>
+            <select class="form-select" data-role="row-brand">
+              <option value="">-- Tất cả --</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Mã SP</label>
+            <input class="form-control" name="ma[]" list="row_codes_${rowId}" placeholder="Nhập hoặc chọn mã" required />
+            <datalist id="row_codes_${rowId}"></datalist>
+            <div class="form-text">VD: ABC-123</div>
           </div>
           <div class="col-md-2">
             <label class="form-label">Số lượng</label>
             <input class="form-control" name="qty[]" type="number" min="0" step="1" placeholder="0" required />
             <div class="form-text">= số dòng serial</div>
           </div>
-          <div class="col-md-3 text-end">
-            <button type="button" class="btn btn-outline-danger mt-4 btn_remove">Xóa dòng</button>
+          <div class="col-md-1 text-end">
+            <label class="form-label d-block">&nbsp;</label>
+            <button type="button" class="btn btn-outline-danger btn-remove">Xóa</button>
+          </div>
+          <div class="col-12 col-md-6">
+            <label class="form-label">Tên SP</label>
+            <input class="form-control" name="ten_display" readonly />
           </div>
           <div class="col-12">
             <label class="form-label">Serial (mỗi dòng 1 serial)</label>
-            <textarea class="form-control" name="serials[]" rows="3" placeholder="Mỗi dòng 1 serial"></textarea>
-            <div class="form-text">Nếu nhập serial, số lượng phải bằng số dòng ở đây. Nếu không nhập, hệ thống sẽ chuyển theo số lượng.</div>
+            <textarea class="form-control" name="serials[]" rows="3" placeholder="Có thể để trống nếu chỉ theo số lượng"></textarea>
+            <div class="form-text">Nếu nhập serial, số lượng phải trùng số dòng.</div>
           </div>
-        </div>`;
+        </div>
+      `;
+      const typeSelect = wrap.querySelector('[data-role="row-type"]');
+      const brandSelect = wrap.querySelector('[data-role="row-brand"]');
       const maInput = wrap.querySelector('input[name="ma[]"]');
-      const tenInput = wrap.querySelector('input[name="ten_display"]');
+      const nameInput = wrap.querySelector('input[name="ten_display"]');
       const qtyInput = wrap.querySelector('input[name="qty[]"]');
       const serialTa = wrap.querySelector('textarea[name="serials[]"]');
-      const rmBtn = wrap.querySelector('.btn_remove');
-      function syncName(){ const code=(maInput.value||'').trim(); const r=prodMap[code]; tenInput.value = r ? r.name : ''; }
-      function syncQty(){ const n=countSerialLines(serialTa.value); if(n && (!qtyInput.value || parseInt(qtyInput.value,10)!==n)){ qtyInput.value = n; } }
-      maInput.addEventListener('change', syncName); maInput.addEventListener('keyup', syncName);
-      serialTa.addEventListener('change', syncQty); serialTa.addEventListener('keyup', syncQty);
-      rmBtn.addEventListener('click', function(){ container.removeChild(wrap); });
-      if(prefill){ if(prefill.ma){maInput.value=prefill.ma;} if(prefill.ten){tenInput.value=prefill.ten;} if(prefill.qty){qtyInput.value=prefill.qty;} if(prefill.serials){serialTa.value=prefill.serials;} }
-      container.appendChild(wrap); setTimeout(()=>{ maInput.focus(); }, 0);
-    }
-    addBtn.addEventListener('click', function(){ makeRow({}); });
-    makeRow({});
-    // Resolve and display destination muon (borrow) warehouse when source changes
-    const whSel = document.querySelector('select[name="wh"]');
-    const destSel = document.getElementById('dest_select');
-    const actionSel = document.getElementById('action_select');
+      const rmBtn = wrap.querySelector('.btn-remove');
+      const codeList = wrap.querySelector(`#row_codes_${rowId}`);
 
-    function populateSelect(sel, items){
-      if(!sel) return;
-      // clear existing options except the first placeholder
-      const first = sel.querySelector('option');
-      sel.innerHTML = '';
-      if(first) sel.appendChild(first);
-      items.forEach(it=>{
-        const o = document.createElement('option'); o.value = it.id; o.text = it.label; sel.appendChild(o);
+      const rowState = {
+        refreshBrands: () => fillBrandSelect(brandSelect, typeSelect.value),
+        refreshProducts: () => fillDatalist(codeList, catalogForFilters(typeSelect.value, brandSelect.value)),
+      };
+      rowRegistry.add(rowState);
+
+      typeSelect.addEventListener('change', () => {
+        rowState.refreshBrands();
+        rowState.refreshProducts();
+        syncNameField(maInput, nameInput);
       });
+      brandSelect.addEventListener('change', () => {
+        rowState.refreshProducts();
+        syncNameField(maInput, nameInput);
+      });
+      maInput.addEventListener('change', () => syncNameField(maInput, nameInput));
+      maInput.addEventListener('keyup', () => syncNameField(maInput, nameInput));
+      serialTa.addEventListener('change', () => syncQtyField(serialTa, qtyInput));
+      serialTa.addEventListener('keyup', () => syncQtyField(serialTa, qtyInput));
+      rmBtn.addEventListener('click', () => {
+        rowRegistry.delete(rowState);
+        container.removeChild(wrap);
+      });
+
+      rowState.refreshBrands();
+      rowState.refreshProducts();
+      if(prefill.ma){ maInput.value = prefill.ma; }
+      if(prefill.qty){ qtyInput.value = prefill.qty; }
+      if(prefill.serials){ serialTa.value = prefill.serials; }
+      syncNameField(maInput, nameInput);
+      syncQtyField(serialTa, qtyInput);
+
+      container.appendChild(wrap);
+      setTimeout(() => { maInput.focus(); }, 0);
     }
 
-    function onActionChange(){
-      const act = actionSel && actionSel.value ? actionSel.value : 'MUON';
-      if(act === 'MUON'){
-        // source: main, dest: muon
-        if(whSel) populateSelect(whSel, mainWhs);
-        if(destSel) populateSelect(destSel, muonWhs);
-      } else {
-        // RETURN: source: muon, dest: main
-        if(whSel) populateSelect(whSel, muonWhs);
-        if(destSel) populateSelect(destSel, mainWhs);
-      }
-    }
-    if(actionSel){ actionSel.addEventListener('change', onActionChange); }
-    // initialize selects according to default action
-    onActionChange();
+    if(addBtn){ addBtn.addEventListener('click', () => makeRow({})); }
+    makeRow({});
   })();
 </script>
 {% endblock %}

@@ -1,6 +1,5 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>Xuất kho</h2>
 {% if ts %}
   {% if ma %}
     {% set delivery_note_url = url_for('delivery_note', ts=ts, cust=cust, ma=ma) %}
@@ -10,45 +9,158 @@
 {% else %}
   {% set delivery_note_url = '' %}
 {% endif %}
-{% if ts %}
-<div class="alert alert-success" role="alert">
-  Xuất kho đã ghi nhận thành công. Việc in biên bản <strong>không ảnh hưởng</strong> đến kết quả xuất hàng.
-  <a class="alert-link" href="{{ delivery_note_url }}" target="_blank">Mở biên bản in</a>
-  nếu cần.
-</div>
-{% endif %}
-{% if ts and open_flag %}
-<script>
-  (function(){
-    var url = {{ delivery_note_url|tojson }};
-    if(!url) return;
-    setTimeout(function(){
-      try { window.open(url, '_blank'); } catch(e) {}
-    }, 700);
-  })();
-</script>
-{% endif %}
 
-<form method="post" class="vstack gap-3">
-  <div class="card card-body">
-    <div class="row g-3">
-      <div class="col-md-4">
-        <label class="form-label">Kho xuất</label>
-        {% if warehouses %}
-        <select class="form-select" name="wh" id="wh_select" required>
-          <option value="">-- Chọn kho --</option>
-          {% for w in warehouses %}
-            {% set gid = w[PREFIX+'warehouseid'] or w.get('id') %}
-            <option value="{{ gid }}">{{ w[PREFIX+'makho'] }} - {{ w[PREFIX+'tenkho'] }}</option>
-          {% endfor %}
-        </select>
-        {% else %}
-        <input class="form-control" name="wh" placeholder="Nhập mã kho" required>
-        <div class="form-text">Không có danh sách kho, vui lòng nhập mã bằng tay.</div>
-        {% endif %}
+<style>
+  .export-shell{
+    background:linear-gradient(135deg,#f5f7fb 0%,#eef4ff 45%,#fbfdff 100%);
+    border-radius:24px;
+    padding:24px;
+    box-shadow:0 25px 60px rgba(15,23,42,.1);
+  }
+  .export-hero{
+    display:flex;
+    flex-wrap:wrap;
+    gap:16px;
+    align-items:center;
+    justify-content:space-between;
+    border-bottom:1px solid rgba(15,23,42,.06);
+    padding-bottom:18px;
+    margin-bottom:24px;
+  }
+  .export-hero h1{
+    font-size:2rem;
+    margin:0;
+    font-weight:700;
+    letter-spacing:.03em;
+  }
+  .export-hero p{ margin:4px 0 0; color:#475569; }
+  .export-summary{
+    display:flex;
+    flex-wrap:wrap;
+    gap:12px;
+  }
+  .export-chip{
+    background:#fff;
+    border-radius:999px;
+    padding:6px 14px;
+    font-size:.9rem;
+    color:#1e293b;
+    border:1px solid rgba(15,23,42,.08);
+  }
+  .export-panel{
+    background:#fff;
+    border-radius:18px;
+    padding:20px;
+    box-shadow:0 1px 3px rgba(15,23,42,.08);
+  }
+  .panel-title{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:16px;
+  }
+  .panel-title h5{ margin:0; font-size:1.1rem; font-weight:600; }
+  .export-grid{
+    display:grid;
+    gap:18px;
+  }
+  @media(min-width:992px){
+    .export-grid{ grid-template-columns:1.1fr .9fr; }
+  }
+  .customer-card{
+    border:1px dashed rgba(37,99,235,.4);
+    border-radius:14px;
+    padding:14px;
+    background:#f8fbff;
+  }
+  #cust_details .info-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+    gap:8px;
+  }
+  #items_container .export-row{
+    border:1px solid rgba(148,163,184,.4);
+    border-radius:16px;
+    padding:18px;
+    box-shadow:0 2px 10px rgba(15,23,42,.05);
+    background:#fdfefe;
+  }
+  .export-row h6{ font-size:.95rem; font-weight:600; }
+  .export-row .row + .row{ margin-top:10px; }
+  .export-row .btn-remove{ border-radius:999px; }
+  .export-footer{
+    display:flex;
+    justify-content:flex-end;
+    margin-top:18px;
+  }
+  .export-footer button{
+    padding:12px 32px;
+    font-size:1rem;
+  }
+</style>
+
+<div class="export-shell">
+  <div class="export-hero">
+    <div>
+      <h1>Phiếu xuất kho</h1>
+      <p>Điền thông tin kho, khách hàng, sau đó chọn sản phẩm để xuất.</p>
+    </div>
+    <div class="export-summary">
+      <span class="export-chip">Bước 1 · Chọn kho & KH</span>
+      <span class="export-chip">Bước 2 · Thêm sản phẩm</span>
+      <span class="export-chip">Bước 3 · In biên bản</span>
+    </div>
+  </div>
+
+  {% if ts %}
+    <div class="alert alert-success" role="alert">
+      Xuất kho đã ghi nhận thành công. In biên bản <strong>không ảnh hưởng</strong> đến trạng thái xuất hàng.
+      <a class="alert-link" href="{{ delivery_note_url }}" target="_blank">Mở biên bản in</a> nếu cần.
+    </div>
+  {% endif %}
+
+  {% if ts and open_flag %}
+  <script>
+    (function(){
+      var url = {{ delivery_note_url|tojson }};
+      if(!url) return;
+      setTimeout(function(){
+        try { window.open(url, '_blank'); } catch(e) {}
+      }, 700);
+    })();
+  </script>
+  {% endif %}
+
+  <form method="post" class="vstack gap-4">
+    <section class="export-panel export-grid">
+      <div>
+        <div class="panel-title"><h5>Kho & ghi chú</h5></div>
+        <div class="row g-3">
+          <div class="col-12">
+            <label class="form-label">Kho xuất</label>
+            {% if warehouses %}
+              <select class="form-select" name="wh" id="wh_select" required>
+                <option value="">-- Chọn kho --</option>
+                {% for w in warehouses %}
+                  {% set gid = w[PREFIX+'warehouseid'] or w.get('id') %}
+                  <option value="{{ gid }}">{{ w[PREFIX+'makho'] }} - {{ w[PREFIX+'tenkho'] }}</option>
+                {% endfor %}
+              </select>
+            {% else %}
+              <input class="form-control" name="wh" placeholder="Nhập mã kho" required>
+              <div class="form-text">Không có danh sách kho, vui lòng nhập mã bằng tay.</div>
+            {% endif %}
+          </div>
+          <div class="col-12">
+            <label class="form-label">Ghi chú</label>
+            <input class="form-control" name="note" placeholder="Ví dụ: Giao khách hàng ABC">
+            <div class="form-text">Hệ thống sẽ tự gắn thêm thông tin KH khi in biên bản.</div>
+          </div>
+        </div>
       </div>
-      <div class="col-md-4">
-        <label class="form-label">Khách hàng</label>
+      <div>
+        <div class="panel-title"><h5>Khách hàng</h5></div>
+        <label class="form-label">Tìm nhanh</label>
         <input class="form-control" id="customer_input" name="customer" list="cust_list" placeholder="VD: C001 hoặc C001 - Công ty ABC">
         {% if customers %}
         <datalist id="cust_list">
@@ -56,59 +168,53 @@
             <option value="{{ c[PREFIX+'makhachhang'] }} - {{ c[PREFIX+'tenkhachhang'] }}"></option>
           {% endfor %}
         </datalist>
-        <div class="form-text">Nếu chọn khách hàng, ghi chú sẽ tự gắn "KH: ...".</div>
-        <div class="mt-2" id="cust_details" style="display:none;">
-          <div class="card card-body p-2">
-            <div class="row g-2">
-              <div class="col-12"><strong>Mã KH:</strong> <span id="cd_makh"></span></div>
-              <div class="col-12"><strong>Tên KH:</strong> <span id="cd_ten"></span></div>
-              <div class="col-12"><strong>Địa chỉ:</strong> <span id="cd_dc"></span></div>
+        <div class="form-text mb-2">Chọn khách hàng để đính kèm vào ghi chú và có thể sửa nhanh thông tin.</div>
+        <div id="cust_details" class="customer-card" style="display:none;">
+          <div class="info-grid mb-2">
+            <div><strong>Mã KH:</strong> <span id="cd_makh"></span></div>
+            <div><strong>Tên KH:</strong> <span id="cd_ten"></span></div>
+            <div><strong>SĐT:</strong> <span id="cd_sdt"></span></div>
+            <div><strong>Liên hệ:</strong> <span id="cd_lh"></span></div>
+          </div>
+          <div class="small text-muted mb-2"><strong>Địa chỉ thanh toán:</strong> <span id="cd_dc"></span></div>
+          <div class="small text-muted mb-3"><strong>Địa chỉ giao hàng:</strong> <span id="cd_dcgh"></span></div>
+          <div class="row g-2">
+            <div class="col-md-6">
+              <label class="form-label">Cập nhật liên hệ</label>
+              <input class="form-control" id="cd_lh_in" name="cust_contact_edit" placeholder="Nhập người liên hệ">
             </div>
-            <hr class="my-2" />
-            <div class="form-text mb-2">Có thể cập nhật lại thông tin bên dưới trước khi xuất:</div>
-            <div class="row g-2">
-              <div class="col-md-6">
-                <label class="form-label">Liên hệ</label>
-                <input class="form-control" id="cd_lh_in" name="cust_contact_edit" placeholder="Nhập người liên hệ">
-              </div>
-              <div class="col-md-6">
-                <label class="form-label">Số điện thoại</label>
-                <input class="form-control" id="cd_sdt_in" name="cust_phone_edit" placeholder="Nhập số điện thoại">
-              </div>
-              <div class="col-12">
-                <label class="form-label">Địa chỉ giao hàng</label>
-                <input class="form-control" id="cd_dcgh_in" name="cust_ship_edit" placeholder="Nhập địa chỉ giao hàng">
-              </div>
+            <div class="col-md-6">
+              <label class="form-label">Cập nhật SĐT</label>
+              <input class="form-control" id="cd_sdt_in" name="cust_phone_edit" placeholder="Nhập số điện thoại">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Cập nhật địa chỉ giao hàng</label>
+              <input class="form-control" id="cd_dcgh_in" name="cust_ship_edit" placeholder="Nhập địa chỉ giao hàng">
             </div>
           </div>
         </div>
         {% else %}
-        <div class="form-text">Không có danh sách khách hàng để gợi ý.</div>
+          <div class="form-text">Không có danh sách khách hàng để gợi ý.</div>
         {% endif %}
       </div>
-      <div class="col-md-4">
-        <label class="form-label">Ghi chú</label>
-        <input class="form-control" name="note" placeholder="Ví dụ: Giao khách hàng ABC">
-        <div class="form-text">Nên mô tả mục đích xuất kho, KH sẽ tự động được thêm.</div>
-      </div>
-    </div>
-  </div>
+    </section>
 
-  <div class="card card-body">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-      <div>
-        <h5 class="mb-0">Danh sách sản phẩm</h5>
-        <div class="form-text">Chọn loại/thương hiệu để lọc. Số lượng phải bằng số dòng serial.</div>
+    <section class="export-panel">
+      <div class="panel-title">
+        <div>
+          <h5>Danh sách sản phẩm</h5>
+          <p class="text-muted mb-0">Số lượng phải bằng số serial trong mỗi dòng.</p>
+        </div>
+        <button class="btn btn-outline-primary" type="button" id="btn_add_row">+ Thêm dòng</button>
       </div>
-      <button class="btn btn-sm btn-outline-primary" type="button" id="btn_add_row">+ Thêm dòng</button>
-    </div>
-    <div id="items_container" class="vstack gap-3"></div>
-  </div>
+      <div id="items_container" class="vstack gap-3"></div>
+    </section>
 
-  <div class="text-end">
-    <button class="btn btn-primary" type="submit">Xuất kho</button>
-  </div>
-</form>
+    <div class="export-footer">
+      <button class="btn btn-primary" type="submit">Xuất kho</button>
+    </div>
+  </form>
+</div>
 
 {% if customers %}
 <script>
@@ -131,9 +237,12 @@
       const info = data[code];
       const box = document.getElementById('cust_details');
       if(info){
-        document.getElementById('cd_makh').textContent = info.code;
-        document.getElementById('cd_ten').textContent = info.name;
-        document.getElementById('cd_dc').textContent = info.addr;
+        document.getElementById('cd_makh').textContent = info.code || '';
+        document.getElementById('cd_ten').textContent = info.name || '';
+        document.getElementById('cd_dc').textContent = info.addr || '';
+        document.getElementById('cd_lh').textContent = info.contact || '';
+        document.getElementById('cd_sdt').textContent = info.phone || '';
+        document.getElementById('cd_dcgh').textContent = info.ship || '';
         const lh = document.getElementById('cd_lh_in');
         const sdt = document.getElementById('cd_sdt_in');
         const ship = document.getElementById('cd_dcgh_in');
@@ -248,7 +357,7 @@
       rowCounter += 1;
       const rowId = rowCounter;
       const wrap = document.createElement('div');
-      wrap.className = 'card card-body p-3';
+      wrap.className = 'export-row';
       wrap.innerHTML = `
         <div class="row g-2 align-items-start">
           <div class="col-md-3">

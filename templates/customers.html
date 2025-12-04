@@ -1,9 +1,54 @@
 {% extends 'base.html' %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h3>Khách hàng</h3>
-  <span class="text-muted small">Tạo nhanh khách hàng ở trên, danh sách phía dưới</span>
-  </div>
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h3 class="mb-0">Thông tin khách hàng</h3>
+  <span class="text-muted small">Tạo nhanh ở trên, theo dõi chi tiết phía dưới.</span>
+</div>
+
+<style>
+  .customer-board {
+    display: grid;
+    gap: 1rem;
+  }
+  @media (min-width: 768px) {
+    .customer-board {
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    }
+  }
+  .customer-card {
+    border-radius: 0.65rem;
+    border: 1px solid #e6ecf5;
+    background: #fff;
+    box-shadow: 0 5px 18px rgba(23,43,77,0.04);
+    padding: 1.2rem;
+  }
+  .customer-card__code {
+    font-size: 0.85rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #6c7a89;
+  }
+  .customer-card__name {
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+  }
+  .customer-card__section small {
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-size: 0.7rem;
+    color: #8b98a7;
+  }
+  .customer-card__section .value {
+    font-weight: 600;
+  }
+  .customer-card__section .sub {
+    color: #6c757d;
+  }
+  .customer-card__actions .btn {
+    font-size: 0.75rem;
+  }
+</style>
 
 <!-- Tạo khách hàng gọn ở trên -->
 <div class="card mb-3">
@@ -90,67 +135,73 @@
   </div>
 </form>
 <!-- Danh sách khách hàng ở dưới -->
-<div class="row">
-  <div class="col-12">
-    <div class="table-responsive">
-      <table class="table table-sm table-striped">
-        <thead>
-          <tr>
-            <th>Mã KH</th>
-            <th>Tên KH</th>
-            <th>LH1</th>
-            <th>SĐT1</th>
-            <th>LH2</th>
-            <th>SĐT2</th>
-            <th>Địa chỉ</th>
-            <th>Giao hàng</th>
-            <th>Hành động</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for r in rows %}
-          <tr>
-            <td>{{ r[PREFIX+'makhachhang'] }}</td>
-            <td>{{ r[PREFIX+'tenkhachhang'] }}</td>
-            {% set contacts = (r[PREFIX+'nguoilienhe'] or '') | string | split('|') %}
-            {% set phones = (r[PREFIX+'sodienthoai'] or '') | string | split('|') %}
-            <td>{{ (contacts[0] if contacts|length>0 else '') | trim }}</td>
-            <td>{{ (phones[0] if phones|length>0 else '') | trim }}</td>
-            <td>{{ (contacts[1] if contacts|length>1 else '') | trim }}</td>
-            <td>{{ (phones[1] if phones|length>1 else '') | trim }}</td>
-            <td>{{ r[PREFIX+'diachi'] }}</td>
-            <td>{{ r[PREFIX+'diachigiaohang'] }}</td>
-            <td>
-              {% set gid = r[PREFIX+'customerid'] or r['id'] %}
-              <div class="d-flex align-items-center gap-2 flex-wrap">
-                <a class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" href="#cust-edit-{{ gid }}" role="button" aria-expanded="false" aria-controls="cust-edit-{{ gid }}">Sửa</a>
-                {% if current_user.is_authenticated and current_user.username == 'admin' %}
-                  <form class="d-inline" method="post" action="{{ url_for('customer_delete', gid=gid) }}" onsubmit="return confirm('Xóa khách hàng này?');">
-                    <button class="btn btn-sm btn-outline-danger" type="submit">Xóa</button>
-                  </form>
-                {% endif %}
-              </div>
-              <div id="cust-edit-{{ gid }}" class="collapse mt-2">
-                <form class="row g-1" method="post" action="{{ url_for('customer_update', gid=gid) }}">
-                  <div class="col-md-3"><input class="form-control form-control-sm" name="mkh" value="{{ r[PREFIX+'makhachhang'] }}" placeholder="Mã KH"></div>
-                  <div class="col-md-3"><input class="form-control form-control-sm" name="ten" value="{{ r[PREFIX+'tenkhachhang'] }}" placeholder="Tên KH"></div>
-                  <div class="col-md-3"><input class="form-control form-control-sm" name="nguoilienhe1" value="{{ (contacts[0] if contacts|length>0 else '') | trim }}" placeholder="LH1"></div>
-                  <div class="col-md-3"><input class="form-control form-control-sm" name="sdt1" value="{{ (phones[0] if phones|length>0 else '') | trim }}" placeholder="SĐT1"></div>
-                  <div class="col-md-3 mt-1"><input class="form-control form-control-sm" name="nguoilienhe2" value="{{ (contacts[1] if contacts|length>1 else '') | trim }}" placeholder="LH2"></div>
-                  <div class="col-md-3 mt-1"><input class="form-control form-control-sm" name="sdt2" value="{{ (phones[1] if phones|length>1 else '') | trim }}" placeholder="SĐT2"></div>
-                  <div class="col-md-6 mt-1"><input class="form-control form-control-sm" name="diachi" value="{{ r[PREFIX+'diachi'] }}" placeholder="Địa chỉ"></div>
-                  <div class="col-md-6 mt-1"><input class="form-control form-control-sm" name="diachigiaohang" value="{{ r[PREFIX+'diachigiaohang'] }}" placeholder="Địa chỉ giao hàng"></div>
-                  <div class="col-auto mt-1"><button class="btn btn-sm btn-primary" type="submit">Lưu</button></div>
-                </form>
-              </div>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+{% if rows %}
+<div class="customer-board">
+  {% for r in rows %}
+    {% set contacts = (r[PREFIX+'nguoilienhe'] or '') | string | split('|') %}
+    {% set phones = (r[PREFIX+'sodienthoai'] or '') | string | split('|') %}
+    {% set contact1 = (contacts[0] if contacts|length>0 else '') | trim %}
+    {% set contact2 = (contacts[1] if contacts|length>1 else '') | trim %}
+    {% set phone1 = (phones[0] if phones|length>0 else '') | trim %}
+    {% set phone2 = (phones[1] if phones|length>1 else '') | trim %}
+    {% set gid = r[PREFIX+'customerid'] or r['id'] %}
+    <div class="customer-card">
+      <div class="d-flex justify-content-between gap-3 align-items-start">
+        <div>
+          <div class="customer-card__code">{{ r[PREFIX+'makhachhang'] }}</div>
+          <div class="customer-card__name">{{ r[PREFIX+'tenkhachhang'] or 'Chưa đặt tên' }}</div>
+          <div class="text-muted small">Cập nhật gần nhất: {{ r['createdon']|fmt_dt('%d/%m/%Y') if r['createdon'] else '—' }}</div>
+        </div>
+        <div class="customer-card__actions d-flex gap-2 flex-wrap">
+          <a class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" href="#cust-edit-{{ gid }}" role="button" aria-expanded="false" aria-controls="cust-edit-{{ gid }}">Sửa</a>
+          {% if current_user.is_authenticated and current_user.username == 'admin' %}
+          <form class="d-inline" method="post" action="{{ url_for('customer_delete', gid=gid) }}" onsubmit="return confirm('Xóa khách hàng này?');">
+            <button class="btn btn-sm btn-outline-danger" type="submit">Xóa</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+      <div class="row g-3 mt-3">
+        <div class="col-md-6 customer-card__section">
+          <small>Liên hệ 1</small>
+          <div class="value">{{ contact1 or '—' }}</div>
+          <div class="sub">{{ phone1 or '—' }}</div>
+        </div>
+        <div class="col-md-6 customer-card__section">
+          <small>Liên hệ 2</small>
+          <div class="value">{{ contact2 or '—' }}</div>
+          <div class="sub">{{ phone2 or '—' }}</div>
+        </div>
+        <div class="col-md-6 customer-card__section">
+          <small>Địa chỉ</small>
+          <div class="value">{{ r[PREFIX+'diachi'] or '—' }}</div>
+        </div>
+        <div class="col-md-6 customer-card__section">
+          <small>Địa chỉ giao</small>
+          <div class="value">{{ r[PREFIX+'diachigiaohang'] or '—' }}</div>
+        </div>
+      </div>
+      <div id="cust-edit-{{ gid }}" class="collapse mt-3">
+        <div class="border-top pt-3">
+          <form class="row g-1" method="post" action="{{ url_for('customer_update', gid=gid) }}">
+            <div class="col-md-3"><input class="form-control form-control-sm" name="mkh" value="{{ r[PREFIX+'makhachhang'] }}" placeholder="Mã KH"></div>
+            <div class="col-md-3"><input class="form-control form-control-sm" name="ten" value="{{ r[PREFIX+'tenkhachhang'] }}" placeholder="Tên KH"></div>
+            <div class="col-md-3"><input class="form-control form-control-sm" name="nguoilienhe1" value="{{ contact1 }}" placeholder="LH1"></div>
+            <div class="col-md-3"><input class="form-control form-control-sm" name="sdt1" value="{{ phone1 }}" placeholder="SĐT1"></div>
+            <div class="col-md-3 mt-1"><input class="form-control form-control-sm" name="nguoilienhe2" value="{{ contact2 }}" placeholder="LH2"></div>
+            <div class="col-md-3 mt-1"><input class="form-control form-control-sm" name="sdt2" value="{{ phone2 }}" placeholder="SĐT2"></div>
+            <div class="col-md-6 mt-1"><input class="form-control form-control-sm" name="diachi" value="{{ r[PREFIX+'diachi'] }}" placeholder="Địa chỉ"></div>
+            <div class="col-md-6 mt-1"><input class="form-control form-control-sm" name="diachigiaohang" value="{{ r[PREFIX+'diachigiaohang'] }}" placeholder="Địa chỉ giao hàng"></div>
+            <div class="col-auto mt-2"><button class="btn btn-sm btn-primary" type="submit">Lưu</button></div>
+          </form>
+        </div>
+      </div>
     </div>
-  </div>
+  {% endfor %}
 </div>
+{% else %}
+  <div class="alert alert-warning">Không có khách hàng nào trong trang này.</div>
+{% endif %}
 
 <div class="mt-2">
   <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('customers', q=q, page=(page-1 if page>1 else 1), page_size=page_size) }}">&laquo; Trang trước</a>

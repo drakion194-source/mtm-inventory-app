@@ -1,68 +1,241 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>Nhập Serial</h2>
+<div class="import-header d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
+  <div>
+    <h2 class="mb-1">Nhập hàng</h2>
+    <p class="text-muted mb-0">Ghi nhận nhanh các lô hàng vào kho, hỗ trợ cả nhập theo danh sách serial và nhập theo số lượng.</p>
+  </div>
+  <div class="d-flex gap-2 align-items-center">
+    <span class="badge text-bg-success">Phiếu sẽ tự in sau khi nhập</span>
+  </div>
+</div>
 
-<!-- Bộ lọc sản phẩm: Loại → Thương hiệu để thu hẹp Mã SP -->
-<form method="get" class="row g-2 mb-3">
-  <div class="col-md-3">
-    <label class="form-label">Loại</label>
-    <select class="form-select" name="loai" onchange="this.form.submit()">
-      <option value="">-- Tất cả --</option>
-      {% for v in loai_options or [] %}
-        <option value="{{ v }}" {{ 'selected' if v==loai else '' }}>{{ v }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <div class="col-md-3">
-    <label class="form-label">Thương hiệu</label>
-    <select class="form-select" name="thuonghieu" onchange="this.form.submit()">
-      <option value="">-- Tất cả --</option>
-      {% for v in brand_options or [] %}
-        <option value="{{ v }}" {{ 'selected' if v==thuonghieu else '' }}>{{ v }}</option>
-      {% endfor %}
-    </select>
-  </div>
-</form>
+<style>
+  .import-grid {
+    display: grid;
+    gap: 1.25rem;
+  }
+  @media (min-width: 992px) {
+    .import-grid {
+      grid-template-columns: 320px 1fr;
+    }
+  }
+  .import-card {
+    border: 1px solid #e3e8ef;
+    border-radius: 1rem;
+    padding: 1.25rem;
+    background: #fff;
+    box-shadow: 0 12px 24px rgba(15, 23, 42, 0.05);
+  }
+  .import-card--accent {
+    border-color: #b0d4ff;
+    background: linear-gradient(135deg, #f7fbff 0%, #ffffff 65%);
+  }
+  .import-card h5 {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .import-divider {
+    border-top: 1px dashed rgba(0,0,0,0.08);
+    margin: 1rem 0;
+  }
+  .import-form label {
+    font-weight: 500;
+  }
+  .import-upload-info {
+    font-size: 0.85rem;
+    color: #6c7a89;
+  }
+</style>
 
-<form method="post" enctype="multipart/form-data" class="row g-3">
-  <div class="col-md-3">
-    <label class="form-label">Mã SP</label>
-    <select class="form-select" name="ma" required>
-      <option value="">-- Chọn mã sản phẩm --</option>
-      {% for code, name in ma_options or [] %}
-        <option value="{{ code }}">{{ code }} - {{ name }}</option>
-      {% endfor %}
-    </select>
+<div class="import-grid">
+  <div class="import-card">
+    <h5 class="mb-2">Lọc danh mục sản phẩm</h5>
+    <p class="text-muted small mb-3">Chọn Loại và Thương hiệu để danh sách Mã SP ở form nhập bên cạnh gọn hơn. Thay đổi sẽ tự cập nhật.</p>
+    <form method="get" class="row g-3">
+      <div class="col-12">
+        <label class="form-label">Loại</label>
+        <select class="form-select" name="loai" onchange="this.form.submit()">
+          <option value="">-- Tất cả --</option>
+          {% for v in loai_options or [] %}
+            <option value="{{ v }}" {{ 'selected' if v==loai else '' }}>{{ v }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12">
+        <label class="form-label">Thương hiệu</label>
+        <select class="form-select" name="thuonghieu" onchange="this.form.submit()">
+          <option value="">-- Tất cả --</option>
+          {% for v in brand_options or [] %}
+            <option value="{{ v }}" {{ 'selected' if v==thuonghieu else '' }}>{{ v }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12">
+        <a class="btn btn-outline-secondary w-100" href="{{ url_for('import_serials') }}">Xóa bộ lọc</a>
+      </div>
+    </form>
   </div>
-  <div class="col-md-3">
-    <label class="form-label">Kho</label>
-    {% if warehouses and warehouses|length > 0 %}
-      <select class="form-select" name="wh" required>
-        <option value="">-- Chọn kho --</option>
-        {% for w in warehouses %}
-          <option value="{{ w[PREFIX+'warehouseid'] }}">{{ w[PREFIX+'makho'] }} - {{ w[PREFIX+'tenkho'] }}</option>
-        {% endfor %}
-      </select>
-      <div class="form-text">Giá trị gửi: GUID kho; hệ thống tự ánh xạ sang mã kho</div>
-    {% else %}
-      <input class="form-control" name="wh" required placeholder="Nhập mã kho (không có danh sách)">
-    {% endif %}
+
+  <div class="import-card import-card--accent import-form">
+    <h5 class="mb-3">Phiếu nhập hàng</h5>
+    <form method="post" enctype="multipart/form-data" class="row g-3" id="import-form">
+      <div class="col-md-6">
+        <label class="form-label">Mã sản phẩm</label>
+        <select class="form-select" name="ma" required>
+          <option value="">-- Chọn mã sản phẩm --</option>
+          {% for code, name in ma_options or [] %}
+            <option value="{{ code }}">{{ code }} - {{ name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Kho nhận</label>
+        {% if warehouses and warehouses|length > 0 %}
+          <select class="form-select" name="wh" required>
+            <option value="">-- Chọn kho chính --</option>
+            {% for w in warehouses %}
+              <option value="{{ w[PREFIX+'warehouseid'] }}">{{ w[PREFIX+'makho'] }} - {{ w[PREFIX+'tenkho'] }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text">Chỉ cho phép nhập về kho chính. Hệ thống tự quy đổi GUID sang mã kho.</div>
+        {% else %}
+          <input class="form-control" name="wh" required placeholder="Nhập mã kho chính (không có danh sách)">
+        {% endif %}
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Số lượng (khi không có serial)</label>
+        <input class="form-control" name="qty" type="number" min="0" step="1" placeholder="Để trống nếu đã nhập serial">
+      </div>
+      <div class="col-md-8">
+        <label class="form-label">Serial list</label>
+        <textarea class="form-control" name="serials" rows="4" placeholder="Mỗi dòng một serial. Hệ thống tự đếm, không cần nhập Số lượng."></textarea>
+      </div>
+      <div class="import-divider"></div>
+      <div class="col-md-6">
+        <label class="form-label">Tải danh sách serial</label>
+        <input class="form-control" type="file" name="serial_file" accept=".txt,.csv">
+        <div class="import-upload-info">File .txt / .csv, hệ thống tự đọc và điền vào khung serial.</div>
+      </div>
+      <div class="col-md-6 d-flex align-items-end">
+        <button class="btn btn-success btn-lg w-100" type="button" id="btn-open-confirm">Nhập hàng vào kho</button>
+      </div>
+    </form>
   </div>
-  <div class="col-md-3">
-    <label class="form-label">Số lượng (tùy chọn)</label>
-    <input class="form-control" name="qty" type="number" min="0" step="1">
+</div>
+
+<!-- Modal xác nhận số lượng serial -->
+<div class="modal fade" id="serialConfirmModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Xác nhận nhập hàng</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-1" id="serial-info">Đã đếm được <strong id="serial-count">0</strong> serial trong danh sách.</p>
+        <p class="mb-1 d-none" id="qty-info">Không có serial, hệ thống sẽ nhập theo số lượng: <strong id="qty-count">0</strong></p>
+        <p class="text-muted small mb-0">Nếu cần chỉnh sửa, bấm Đóng để quay lại form.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+        <button type="button" class="btn btn-success" id="btn-confirm-submit">Xác nhận nhập</button>
+      </div>
+    </div>
   </div>
-  <div class="col-12">
-    <label class="form-label">Danh sách serial (mỗi dòng 1 serial, để trống nếu nhập theo số lượng)</label>
-    <textarea class="form-control" name="serials" rows="8"></textarea>
-  </div>
-  <div class="col-md-6">
-    <label class="form-label">Hoặc tải tệp serial (.txt, .csv)</label>
-    <input class="form-control" type="file" name="serial_file" accept=".txt,.csv">
-    <div class="form-text">Nếu chọn tệp, hệ thống sẽ đọc nội dung và điền vào danh sách serial.</div>
-  </div>
-  <div class="col-12">
-    <button class="btn btn-success" type="submit">Nhập</button>
-  </div>
-</form>
+</div>
+
+<script>
+  window.addEventListener('load', function(){
+    const form = document.getElementById('import-form');
+    const openBtn = document.getElementById('btn-open-confirm');
+    const countEl = document.getElementById('serial-count');
+    const confirmBtn = document.getElementById('btn-confirm-submit');
+    const modalEl = document.getElementById('serialConfirmModal');
+    const serialInfo = document.getElementById('serial-info');
+    const qtyInfo = document.getElementById('qty-info');
+    const qtyCount = document.getElementById('qty-count');
+    if(!form || !openBtn || !countEl || !confirmBtn || !modalEl || !serialInfo || !qtyInfo || !qtyCount) return;
+    const Modal = window.bootstrap && window.bootstrap.Modal;
+    let modal = null;
+    if(Modal) {
+      modal = new Modal(modalEl);
+    }
+
+    function countSerials() {
+      const serialField = form.querySelector('textarea[name="serials"]');
+      if(!serialField) return 0;
+      return serialField.value
+        .split(/\r?\n/)
+        .map(s => s.trim())
+        .filter(Boolean)
+        .length;
+    }
+
+    function openModal() {
+      if(modal) {
+        modal.show();
+      } else {
+        // Fallback nếu bootstrap chưa sẵn: confirm bằng native dialog
+        if(confirm(serialInfo.classList.contains('d-none') ?
+          `Không có serial, nhập theo số lượng ${qtyCount.textContent}` :
+          `Đã đếm được ${countEl.textContent} serial. Tiếp tục nhập?`)) {
+          form.submit();
+        }
+      }
+    }
+
+    openBtn.addEventListener('click', function(){
+      const total = countSerials();
+      const qtyField = form.querySelector('input[name="qty"]');
+      const qtyVal = qtyField ? parseInt(qtyField.value || '0', 10) : 0;
+      if(total > 0){
+        countEl.textContent = total;
+        serialInfo.classList.remove('d-none');
+        qtyInfo.classList.add('d-none');
+        openModal();
+      } else if(qtyVal > 0){
+        qtyCount.textContent = qtyVal;
+        serialInfo.classList.add('d-none');
+        qtyInfo.classList.remove('d-none');
+        openModal();
+      } else {
+        alert('Vui lòng nhập danh sách serial hoặc nhập số lượng.');
+      }
+    });
+
+    confirmBtn.addEventListener('click', function(){
+      if(modal) {
+        modal.hide();
+      }
+      form.submit();
+    });
+  });
+</script>
+<script>
+  window.addEventListener('load', function(){
+    const ctx = {{ (import_note_ctx or {'shouldOpen': false, 'query': {}})|tojson }};
+    if(!ctx || !ctx.shouldOpen || !ctx.query) {
+      return;
+    }
+    const params = new URLSearchParams(ctx.query);
+    if(!params.has('ts')) {
+      return;
+    }
+    const noteUrl = '{{ url_for('import_note') }}?' + params.toString();
+    const popup = window.open(noteUrl, '_blank', 'noopener');
+    if(!popup) {
+      console.warn('Không thể mở cửa sổ in phiếu nhập.');
+    }
+    if(window.history && window.history.replaceState) {
+      try {
+        const currentUrl = new URL(window.location.href);
+        ['open_import_note','note_ts','note_ma','note_wh','note_qty','note_serial'].forEach(key => currentUrl.searchParams.delete(key));
+        window.history.replaceState({}, document.title, currentUrl.toString());
+      } catch(err) {
+        console.warn('Không thể cập nhật URL:', err);
+      }
+    }
+  });
+</script>
 {% endblock %}

@@ -1,165 +1,285 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>Hàng Demo</h2>
 {% if ts %}
-<div class="alert alert-success" role="alert">
-  Đã ghi nhận chuyển DEMO. Việc in <strong>không ảnh hưởng</strong> đến kết quả.
-  <a class="alert-link" href="{{ url_for('transfer_note', ts=ts, frm=frm, to=to, cust=cust) }}" target="_blank">Mở biên bản chuyển DEMO</a>
-  nếu cần.
-  {% if frm_display or to_display or cust_display %}
-  <div class="mt-2 small">
-    {% if frm_display or to_display %}
-    <div><strong>Từ kho:</strong> {{ frm_display or frm or 'N/A' }} → <strong>Kho đến:</strong> {{ to_display or to or 'N/A' }}</div>
-    {% endif %}
-    {% if cust_display %}
-    <div><strong>Khách hàng DEMO:</strong> {{ cust_display }}</div>
+  {% set transfer_note_url = url_for('transfer_note', ts=ts, frm=frm, to=to, cust=cust) %}
+{% else %}
+  {% set transfer_note_url = '' %}
+{% endif %}
+
+<style>
+  .demo-shell{
+    font-family:var(--app-font, 'Space Grotesk','Segoe UI',sans-serif);
+    background:linear-gradient(135deg,#fff7f0 0%,#fdf1ff 45%,#f8fbff 100%);
+    border-radius:30px;
+    padding:28px;
+    box-shadow:0 25px 70px rgba(15,23,42,.12);
+    margin-bottom:32px;
+  }
+  .demo-hero{
+    display:flex;
+    flex-wrap:wrap;
+    gap:18px;
+    justify-content:space-between;
+    align-items:flex-start;
+    border-bottom:1px solid rgba(15,23,42,.08);
+    padding-bottom:20px;
+    margin-bottom:24px;
+  }
+  .demo-hero h1{
+    font-size:2.2rem;
+    margin:0;
+    font-weight:700;
+    letter-spacing:.02em;
+  }
+  .demo-hero p{ margin:4px 0 0; color:#475569; max-width:540px; }
+  .demo-chips{ display:flex; flex-wrap:wrap; gap:10px; }
+  .demo-chip{
+    background:#fff;
+    padding:6px 16px;
+    border-radius:999px;
+    font-size:.9rem;
+    border:1px solid rgba(15,23,42,.08);
+    color:#0f172a;
+  }
+  .demo-panel{
+    background:#fff;
+    border-radius:22px;
+    padding:22px;
+    box-shadow:0 12px 30px rgba(15,23,42,.08);
+  }
+  .demo-grid{ display:grid; gap:22px; }
+  @media(min-width:992px){ .demo-grid{ grid-template-columns:1.15fr .85fr; } }
+  .panel-header{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    margin-bottom:18px;
+  }
+  .panel-header h5{ margin:0; font-weight:600; }
+  .panel-subtext{ color:#64748b; font-size:.92rem; }
+  .demo-tip{
+    background:rgba(59,130,246,.08);
+    border-left:4px solid #3b82f6;
+    border-radius:12px;
+    padding:12px 16px;
+    font-size:.9rem;
+    color:#0f172a;
+  }
+  .customer-card{
+    border:1px dashed rgba(14,165,233,.5);
+    border-radius:16px;
+    padding:14px;
+    background:#f0fbff;
+  }
+  .customer-card .info-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+    gap:8px;
+  }
+  .demo-row{
+    border:1px solid rgba(148,163,184,.4);
+    border-radius:18px;
+    padding:18px;
+    background:#fdfefe;
+    box-shadow:0 6px 18px rgba(15,23,42,.06);
+  }
+  .demo-row .btn-remove{ border-radius:999px; }
+  .demo-footer{ display:flex; justify-content:flex-end; }
+  .demo-footer button{
+    min-width:220px;
+    padding:14px 28px;
+    font-size:1rem;
+    letter-spacing:.03em;
+  }
+</style>
+
+<div class="demo-shell">
+  <div class="demo-hero">
+    <div>
+      <h1>Điều chuyển Demo</h1>
+      <p>Chọn kho đi, kho đến DEMO và các sản phẩm thử nghiệm. Trang này giúp quản lý cả hai chiều: giao demo cho khách hoặc nhận lại thiết bị.</p>
+    </div>
+    <div class="demo-chips">
+      <span class="demo-chip">Bước 1 · Kho & chế độ</span>
+      <span class="demo-chip">Bước 2 · Khách hàng</span>
+      <span class="demo-chip">Bước 3 · Xác nhận sản phẩm</span>
+    </div>
+  </div>
+
+  {% if ts %}
+  <div class="alert alert-success" role="alert">
+    Đã ghi nhận điều chuyển DEMO. In biên bản <strong>không</strong> làm thay đổi dữ liệu.
+    <a class="alert-link" href="{{ transfer_note_url }}" target="_blank">Mở biên bản điều chuyển</a> khi cần.
+    {% if frm_display or to_display or cust_display %}
+      <div class="mt-2 small text-dark">
+        {% if frm_display or to_display %}
+        <div><strong>Từ kho:</strong> {{ frm_display or frm or 'N/A' }} → <strong>Đến:</strong> {{ to_display or to or 'N/A' }}</div>
+        {% endif %}
+        {% if cust_display %}
+        <div><strong>Khách DEMO:</strong> {{ cust_display }}</div>
+        {% endif %}
+      </div>
     {% endif %}
   </div>
   {% endif %}
-</div>
-{% endif %}
-{% if ts and open_flag %}
-<script>
-  (function(){
-    try {
-      const url = {{ url_for('transfer_note', ts=ts, frm=frm, to=to, cust=cust) | tojson }};
-      if(url){
+
+  {% if ts and open_flag %}
+  <script>
+    (function(){
+      try {
+        const url = {{ transfer_note_url|tojson }};
+        if(!url) return;
         setTimeout(() => {
-          try { window.open(url, '_blank'); } catch(e) {}
+          try { window.open(url,'_blank'); } catch(e) {}
           try {
             const u = new URL(window.location.href);
             ['ts','frm','to','cust','open','frm_id','to_id'].forEach(k => u.searchParams.delete(k));
-            history.replaceState({}, '', u.toString());
+            history.replaceState({},'',u.toString());
           } catch(e) {}
-        }, 300);
-      }
-    } catch(e) {}
-  })();
-</script>
-{% endif %}
+        }, 350);
+      } catch(e) {}
+    })();
+  </script>
+  {% endif %}
 
-<form method="post" class="vstack gap-3">
-  <div class="card card-body">
-    <div class="row g-3">
-      <div class="col-md-4">
-        <label class="form-label">Kho đi</label>
-        {% if warehouses %}
-        <select class="form-select" name="wh" id="wh_select" required>
-          <option value="" {% if not frm_id and not frm %}selected{% endif %}>-- Chọn kho --</option>
-          {% for w in warehouses %}
-          {% set wid = w[PREFIX+'warehouseid'] %}
-          {% set wcode = w[PREFIX+'makho'] %}
-          {% set selected = '' %}
-          {% if frm_id and wid == frm_id %}
-            {% set selected = 'selected' %}
-          {% elif not frm_id and frm and wcode == frm %}
-            {% set selected = 'selected' %}
-          {% endif %}
-          <option value="{{ wid }}" {{ selected }}>{{ w[PREFIX+'makho'] }} - {{ w[PREFIX+'tenkho'] }}</option>
-          {% endfor %}
-        </select>
-        {% else %}
-        <input class="form-control" name="wh" id="wh_select" required placeholder="Nhập mã kho">
-        {% endif %}
+  <form method="post" class="vstack gap-4">
+    <section class="demo-panel demo-grid">
+      <div>
+        <div class="panel-header">
+          <div>
+            <h5>Kho nguồn & điểm đến</h5>
+            <p class="panel-subtext">Luôn dùng kho chính ở ô bên trái. Kho đến là kho DEMO tương ứng, không chọn kho MƯỢN.</p>
+          </div>
+        </div>
+        <div class="row g-3">
+          <div class="col-12 col-lg-6">
+            <label class="form-label">Kho đi</label>
+            {% if warehouses %}
+            <select class="form-select" name="wh" id="wh_select" required>
+              <option value="" {% if not frm_id and not frm %}selected{% endif %}>-- Chọn kho chính --</option>
+              {% for w in warehouses %}
+              {% set wid = w[PREFIX+'warehouseid'] %}
+              {% set wcode = w[PREFIX+'makho'] %}
+              {% set selected = '' %}
+              {% if frm_id and wid == frm_id %}
+                {% set selected = 'selected' %}
+              {% elif not frm_id and frm and wcode == frm %}
+                {% set selected = 'selected' %}
+              {% endif %}
+              <option value="{{ wid }}" {{ selected }}>{{ w[PREFIX+'makho'] }} - {{ w[PREFIX+'tenkho'] }}</option>
+              {% endfor %}
+            </select>
+            {% else %}
+            <input class="form-control" name="wh" id="wh_select" required placeholder="Nhập mã kho">
+            {% endif %}
+          </div>
+          <div class="col-12 col-lg-6">
+            <label class="form-label">Kho đến (DEMO)</label>
+            {% if warehouses %}
+            <select class="form-select" name="dest" id="dest_select" required>
+              <option value="" {% if not to_id and not to %}selected{% endif %}>-- Chọn kho demo --</option>
+              {% for w in warehouses %}
+              {% set wid = w[PREFIX+'warehouseid'] %}
+              {% set wcode = w[PREFIX+'makho'] %}
+              {% set selected = '' %}
+              {% if to_id and wid == to_id %}
+                {% set selected = 'selected' %}
+              {% elif not to_id and to and wcode == to %}
+                {% set selected = 'selected' %}
+              {% endif %}
+              <option value="{{ wid }}" {{ selected }}>{{ w[PREFIX+'makho'] }} - {{ w[PREFIX+'tenkho'] }}</option>
+              {% endfor %}
+            </select>
+            {% else %}
+            <input class="form-control" name="dest" id="dest_select" required placeholder="Nhập mã kho DEMO">
+            {% endif %}
+            <div class="form-text">Không hiển thị kho MƯỢN trong danh sách này.</div>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Chế độ</label>
+            <select class="form-select" name="action" id="action_select">
+              <option value="DEMO">Giao Demo</option>
+              <option value="RETURN">Thu hồi Demo</option>
+            </select>
+            <div class="form-text">Giao Demo yêu cầu chọn khách hàng; Thu hồi cho phép bỏ trống.</div>
+          </div>
+        </div>
       </div>
-      <div class="col-md-4">
-        <label class="form-label">Kho đến (DEMO)</label>
-        {% if warehouses %}
-        <select class="form-select" name="dest" id="dest_select_all" required>
-          <option value="" {% if not to_id and not to %}selected{% endif %}>-- Chọn kho đến --</option>
-          {% for w in warehouses %}
-          {% set wid = w[PREFIX+'warehouseid'] %}
-          {% set wcode = w[PREFIX+'makho'] %}
-          {% set selected = '' %}
-          {% if to_id and wid == to_id %}
-            {% set selected = 'selected' %}
-          {% elif not to_id and to and wcode == to %}
-            {% set selected = 'selected' %}
-          {% endif %}
-          <option value="{{ wid }}" {{ selected }}>{{ w[PREFIX+'makho'] }} - {{ w[PREFIX+'tenkho'] }}</option>
-          {% endfor %}
-        </select>
-        {% else %}
-        <input class="form-control" name="dest" id="dest_select_all" required placeholder="Nhập mã kho DEMO">
-        {% endif %}
-        <div class="form-text">Không tự động chọn kho DEMO, vui lòng chỉ định rõ.</div>
-      </div>
-      <div class="col-md-4">
-        <label class="form-label">Trạng thái</label>
-        <select class="form-select" name="action" id="action_select">
-          <option value="DEMO">Demo</option>
-          <option value="RETURN">Trả Demo</option>
-        </select>
-      </div>
-    </div>
-    <div class="row g-3 mt-1">
-      <div class="col-md-6">
-        <label class="form-label">Khách hàng</label>
-        <input class="form-control" id="customer_input" name="cust" list="cust_list" placeholder="VD: C001 hoặc C001 - Công ty ABC" value="{{ cust_display or cust or '' }}" required>
+      <div>
+        <div class="panel-header">
+          <div>
+            <h5>Khách hàng & nhân sự</h5>
+            <p class="panel-subtext">Lưu nhanh thông tin khách và người phụ trách để in trên biên bản.</p>
+          </div>
+          <span class="badge text-bg-warning text-dark">Bắt buộc với Giao Demo</span>
+        </div>
+        <label class="form-label">Khách hàng DEMO</label>
+        <input class="form-control" id="customer_input" name="cust" list="cust_list" placeholder="VD: C001 hoặc C001 - Công ty ABC" value="{{ cust_display or cust or '' }}">
         {% if customers %}
         <datalist id="cust_list">
           {% for c in customers %}
           <option value="{{ c[PREFIX+'makhachhang'] }} - {{ c[PREFIX+'tenkhachhang'] }}"></option>
           {% endfor %}
         </datalist>
-        <div class="form-text">Bắt buộc khi DEMO, sẽ tự gắn "KH: ..." vào ghi chú.</div>
-        <div class="mt-2" id="cust_details" style="display:none;">
-          <div class="card card-body p-2">
-            <div class="row g-2">
-              <div class="col-12"><strong>Mã KH:</strong> <span id="cd_makh"></span></div>
-              <div class="col-12"><strong>Tên KH:</strong> <span id="cd_ten"></span></div>
-              <div class="col-12"><strong>Địa chỉ:</strong> <span id="cd_dc"></span></div>
+        <div class="form-text mb-3">Hệ thống tự gắn KH vào ghi chú sau khi lưu.</div>
+        <div id="cust_details" class="customer-card" style="display:none;">
+          <div class="info-grid mb-2">
+            <div><strong>Mã KH:</strong> <span id="cd_makh"></span></div>
+            <div><strong>Tên KH:</strong> <span id="cd_ten"></span></div>
+            <div><strong>Điện thoại:</strong> <span id="cd_sdt"></span></div>
+            <div><strong>Liên hệ:</strong> <span id="cd_lh"></span></div>
+          </div>
+          <div class="small text-muted mb-2"><strong>Địa chỉ:</strong> <span id="cd_dc"></span></div>
+          <div class="small text-muted mb-3"><strong>Địa chỉ giao hàng:</strong> <span id="cd_dcgh"></span></div>
+          <div class="row g-2">
+            <div class="col-md-6">
+              <label class="form-label">Cập nhật liên hệ</label>
+              <input class="form-control" id="cd_lh_in" name="cust_contact_edit" placeholder="Nhập người liên hệ">
             </div>
-            <hr class="my-2" />
-            <div class="form-text mb-2">Có thể cập nhật lại thông tin trước khi lưu:</div>
-            <div class="row g-2">
-              <div class="col-md-6">
-                <label class="form-label">Liên hệ</label>
-                <input class="form-control" id="cd_lh_in" name="cust_contact_edit" placeholder="Nhập người liên hệ">
-              </div>
-              <div class="col-md-6">
-                <label class="form-label">Số điện thoại</label>
-                <input class="form-control" id="cd_sdt_in" name="cust_phone_edit" placeholder="Nhập số điện thoại">
-              </div>
-              <div class="col-12">
-                <label class="form-label">Địa chỉ giao hàng</label>
-                <input class="form-control" id="cd_dcgh_in" name="cust_ship_edit" placeholder="Nhập địa chỉ giao hàng">
-              </div>
+            <div class="col-md-6">
+              <label class="form-label">Cập nhật SĐT</label>
+              <input class="form-control" id="cd_sdt_in" name="cust_phone_edit" placeholder="Nhập số điện thoại">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Cập nhật địa chỉ giao hàng</label>
+              <input class="form-control" id="cd_dcgh_in" name="cust_ship_edit" placeholder="Nhập địa chỉ giao hàng">
             </div>
           </div>
         </div>
         {% else %}
-        <div class="form-text">Không có danh sách khách hàng.</div>
+        <div class="demo-tip mt-3">Không có danh sách khách hàng, vui lòng nhập mã khách thủ công.</div>
         {% endif %}
+        <div class="mt-3">
+          <label class="form-label">Người phụ trách / cho DEMO</label>
+          <input class="form-control" name="giver" placeholder="Nhập tên nhân viên">
+          <div class="form-text">Tùy chọn, hiển thị trong nhật ký.</div>
+        </div>
       </div>
-      <div class="col-md-6">
-        <label class="form-label">Người cho DEMO</label>
-        <input class="form-control" name="giver" placeholder="Nhập tên nhân viên cho demo">
-        <div class="form-text">Tùy chọn, hiển thị trong nhật ký kho DEMO.</div>
+    </section>
+
+    <section class="demo-panel">
+      <div class="panel-header">
+        <div>
+          <h5>Danh sách sản phẩm</h5>
+          <p class="panel-subtext">Mỗi dòng có thể lọc theo Loại/Thương hiệu để chọn đúng mã.</p>
+        </div>
+        <button class="btn btn-outline-primary" type="button" id="btn_add_row">+ Thêm dòng</button>
       </div>
+      <div id="items_container" class="vstack gap-3"></div>
+    </section>
+
+    <section class="demo-panel">
+      <div class="panel-header">
+        <h5>Ghi chú thêm</h5>
+      </div>
+      <textarea class="form-control" name="note" rows="2" placeholder="Ví dụ: Demo cho dự án ABC, bàn giao ngày ..."></textarea>
+    </section>
+
+    <div class="demo-footer">
+      <button class="btn btn-primary" type="submit">Xác nhận điều chuyển</button>
     </div>
-  </div>
-
-  <div class="card card-body">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-      <div>
-        <h5 class="mb-0">Danh sách sản phẩm</h5>
-        <div class="form-text">Có thể lọc từng dòng theo Loại/Thương hiệu. Serial là tùy chọn, nhưng nếu nhập phải khớp số lượng.</div>
-      </div>
-      <button class="btn btn-sm btn-outline-primary" type="button" id="btn_add_row">+ Thêm dòng</button>
-    </div>
-    <div id="items_container" class="vstack gap-3"></div>
-  </div>
-
-  <div class="card card-body">
-    <label class="form-label">Ghi chú</label>
-    <input class="form-control" name="note" placeholder="Ví dụ: DEMO cho khách ABC">
-  </div>
-
-  <div class="text-end">
-    <button class="btn btn-primary" type="submit">Chuyển DEMO</button>
-  </div>
-</form>
+  </form>
+</div>
 
 {% if customers %}
 <script>
@@ -179,18 +299,21 @@
     function updateDetails(val){
       let code = (val || '').trim();
       if(code.includes(' - ')) code = code.split(' - ')[0];
-      const r = data[code];
+      const info = data[code];
       const box = document.getElementById('cust_details');
-      if(r){
-        document.getElementById('cd_makh').textContent = r.code;
-        document.getElementById('cd_ten').textContent = r.name;
-        document.getElementById('cd_dc').textContent = r.addr;
-        const lhIn = document.getElementById('cd_lh_in');
-        const sdtIn = document.getElementById('cd_sdt_in');
-        const shipIn = document.getElementById('cd_dcgh_in');
-        if(lhIn) lhIn.value = r.contact || '';
-        if(sdtIn) sdtIn.value = r.phone || '';
-        if(shipIn) shipIn.value = r.ship || '';
+      if(info){
+        document.getElementById('cd_makh').textContent = info.code || '';
+        document.getElementById('cd_ten').textContent = info.name || '';
+        document.getElementById('cd_dc').textContent = info.addr || '';
+        document.getElementById('cd_lh').textContent = info.contact || '';
+        document.getElementById('cd_sdt').textContent = info.phone || '';
+        document.getElementById('cd_dcgh').textContent = info.ship || '';
+        const lh = document.getElementById('cd_lh_in');
+        const sdt = document.getElementById('cd_sdt_in');
+        const ship = document.getElementById('cd_dcgh_in');
+        if(lh) lh.value = info.contact || '';
+        if(sdt) sdt.value = info.phone || '';
+        if(ship) ship.value = info.ship || '';
         box.style.display = '';
       } else if(box){
         box.style.display = 'none';
@@ -212,6 +335,23 @@
     const container = document.getElementById('items_container');
     const addBtn = document.getElementById('btn_add_row');
     const whSelect = document.getElementById('wh_select');
+    const actionSelect = document.getElementById('action_select');
+    const custInput = document.getElementById('customer_input');
+
+    function syncCustRequired(){
+      if(!custInput || !actionSelect) return;
+      const mode = (actionSelect.value || '').toUpperCase();
+      if(mode === 'RETURN'){
+        custInput.removeAttribute('required');
+        custInput.classList.remove('is-invalid');
+      } else {
+        custInput.setAttribute('required','required');
+      }
+    }
+    if(actionSelect){
+      actionSelect.addEventListener('change', syncCustRequired);
+      syncCustRequired();
+    }
 
     const prodMap = {};
     PRODUCT_CATALOG.forEach(p => {
@@ -227,7 +367,6 @@
     function catalogForFilters(typeVal, brandVal){
       return activeCatalog.filter(p => (!typeVal || p.loai === typeVal) && (!brandVal || p.brand === brandVal));
     }
-
     function brandsForType(typeVal){
       const bucket = new Set();
       activeCatalog.forEach(p => {
@@ -237,7 +376,6 @@
       });
       return Array.from(bucket).sort();
     }
-
     function fillBrandSelect(selectEl, typeVal){
       const prev = selectEl.value;
       selectEl.innerHTML = '';
@@ -258,7 +396,6 @@
         selectEl.value = '';
       }
     }
-
     function fillDatalist(dl, products){
       dl.innerHTML = '';
       products.forEach(p => {
@@ -270,37 +407,32 @@
         dl.appendChild(opt);
       });
     }
-
     function countSerialLines(text){
       if(!text) return 0;
       return text.split(/\r?\n/).map(s => s.trim()).filter(Boolean).length;
     }
-
     function refreshAllRows(){
       rowRegistry.forEach(row => {
         row.refreshBrands();
         row.refreshProducts();
       });
     }
-
     function syncNameField(inputEl, displayEl){
       const code = (inputEl.value || '').trim();
       const info = prodMap[code];
       displayEl.value = info ? (info.name || '') : '';
     }
-
     function syncQtyField(serialTa, qtyInput){
       const n = countSerialLines(serialTa.value);
       if(n && (!qtyInput.value || parseInt(qtyInput.value, 10) !== n)){
         qtyInput.value = n;
       }
     }
-
     function makeRow(prefill = {}){
       rowCounter += 1;
       const rowId = rowCounter;
       const wrap = document.createElement('div');
-      wrap.className = 'card card-body p-3';
+      wrap.className = 'demo-row';
       wrap.innerHTML = `
         <div class="row g-2 align-items-start">
           <div class="col-md-3">
@@ -322,7 +454,7 @@
             <label class="form-label">Mã SP</label>
             <input class="form-control" name="ma[]" list="row_codes_${rowId}" placeholder="Nhập hoặc chọn mã" required />
             <datalist id="row_codes_${rowId}"></datalist>
-            <div class="form-text"><span class="text-muted">VD: ABC-123</span></div>
+            <div class="form-text">VD: ABC-123</div>
           </div>
           <div class="col-md-2">
             <label class="form-label">Số lượng</label>
@@ -331,7 +463,7 @@
           </div>
           <div class="col-md-1 text-end">
             <label class="form-label d-block">&nbsp;</label>
-            <button type="button" class="btn btn-outline-danger btn_remove">Xóa</button>
+            <button type="button" class="btn btn-outline-danger btn-remove">Xóa</button>
           </div>
           <div class="col-12 col-md-6">
             <label class="form-label">Tên SP</label>
@@ -339,19 +471,18 @@
           </div>
           <div class="col-12">
             <label class="form-label">Serial (mỗi dòng 1 serial)</label>
-            <textarea class="form-control" name="serials[]" rows="3" placeholder="Có thể bỏ trống nếu không theo serial"></textarea>
-            <div class="form-text">Nếu nhập serial, số lượng phải bằng số dòng.</div>
+            <textarea class="form-control" name="serials[]" rows="3" placeholder="Có thể để trống nếu theo số lượng"></textarea>
+            <div class="form-text">Nếu nhập serial, số lượng phải trùng số dòng.</div>
           </div>
         </div>
       `;
-
       const typeSelect = wrap.querySelector('[data-role="row-type"]');
       const brandSelect = wrap.querySelector('[data-role="row-brand"]');
       const maInput = wrap.querySelector('input[name="ma[]"]');
       const nameInput = wrap.querySelector('input[name="ten_display"]');
       const qtyInput = wrap.querySelector('input[name="qty[]"]');
       const serialTa = wrap.querySelector('textarea[name="serials[]"]');
-      const rmBtn = wrap.querySelector('.btn_remove');
+      const rmBtn = wrap.querySelector('.btn-remove');
       const codeList = wrap.querySelector(`#row_codes_${rowId}`);
 
       const rowState = {

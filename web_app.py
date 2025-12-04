@@ -275,6 +275,12 @@ def _is_guid_like(s: str) -> bool:
     except Exception:
         return False
 
+def _canon(value: str | None) -> str:
+    try:
+        return str(value or '').strip().upper()
+    except Exception:
+        return ''
+
 WARRANTY_STATUS_LABELS = {
     'received': 'Tiếp nhận',
     'processing': 'Đang xử lý',
@@ -822,6 +828,7 @@ def import_serials():
             flash('Vui lòng nhập đủ Mã SP, Kho, và Serial hoặc Số lượng', 'error')
             return redirect(url_for('import_serials'))
         now = now_iso()
+        note_params: dict[str, str] = {}
         try:
             if serials:
                 # Build list and validate
@@ -835,8 +842,8 @@ def import_serials():
                         flash('Số lượng không hợp lệ', 'error')
                         return redirect(url_for('import_serials'))
                     if qn != len(items):
-                        flash(f'Số lượng ({qn}) phải bằng tổng danh sách serial ({len(items)})', 'error')
-                        return redirect(url_for('import_serials'))
+                        flash('Đã bỏ qua giá trị Số lượng vì danh sách serial đã được cung cấp. Hệ thống sẽ tự đếm.', 'warning')
+                qty = ''  # rely on serial count
                 # 2) No duplicates within the provided list (case-insensitive)
                 seen = set()
                 dup_in_list_idx = [i for i, sn in enumerate(items_norm) if (sn in seen) or (seen.add(sn) or False)]
@@ -851,9 +858,18 @@ def import_serials():
                     existing = []
                 existing_set = {str((r.get(f"{PREFIX}serial") or '')).strip().upper() for r in existing}
                 dup_in_db_idx = [i for i, sn in enumerate(items_norm) if sn in existing_set]
+                skipped_existing = []
                 if dup_in_db_idx:
-                    samples = [items[i] for i in dup_in_db_idx[:10]]
-                    flash(f'Serial đã tồn tại trong danh sách serial: {", ".join(samples)}...', 'error')
+                    skipped_existing = [items[i] for i in dup_in_db_idx]
+                    dup_norms = {items_norm[i] for i in dup_in_db_idx}
+                    filtered = [(orig, norm) for orig, norm in zip(items, items_norm) if norm not in dup_norms]
+                    items = [orig for orig, _ in filtered]
+                    items_norm = [norm for _, norm in filtered]
+                    sample_msg = ', '.join(skipped_existing[:10])
+                    more = '...' if len(skipped_existing) > 10 else ''
+                    flash(f'Bỏ qua {len(skipped_existing)} serial đã tồn tại: {sample_msg}{more}', 'warning')
+                if not items:
+                    flash('Không có serial mới sau khi loại bỏ serial trùng.', 'warning')
                     return redirect(url_for('import_serials'))
                 # Passed validation: create all
                 ok, fail = 0, 0
@@ -875,8 +891,24 @@ def import_serials():
                     except Exception:
                         fail += 1
                 flash(f'Đã nhập {ok} serial, lỗi {fail}', 'info')
+                if ok > 0:
+                    note_params = {
+                        'note_ma': ma,
+                        'note_wh': wh_code,
+                        'note_qty': str(ok),
+                        'note_ts': now,
+                        'note_serial': '1',
+                    }
             else:
                 # quantity-only: update/create stock row (simple merge)
+                try:
+                    qty_val = int(qty)
+                except Exception:
+                    flash('Số lượng không hợp lệ', 'error')
+                    return redirect(url_for('import_serials'))
+                if qty_val <= 0:
+                    flash('Số lượng phải lớn hơn 0', 'error')
+                    return redirect(url_for('import_serials'))
                 try:
                     # find existing stock
                     rows = dv_list(SETS['stock'], top=1, filter_q=f"{PREFIX}masanpham eq '{ma}' and {PREFIX}warehouse eq '{wh_code}'")
@@ -886,19 +918,29 @@ def import_serials():
                     row = rows[0]
                     guid = row.get(f"{PREFIX}stockbalancetid") or row.get('id')
                     curr = int(row.get(f"{PREFIX}soluongton") or 0)
-                    newv = curr + int(qty)
+                    newv = curr + qty_val
                     dv_update(SETS['stock'], guid, {f"{PREFIX}soluongton": newv})
-                    flash(f'Đã cộng {qty}. Tồn hiện tại: {newv}', 'info')
+                    flash(f'Đã cộng {qty_val}. Tồn hiện tại: {newv}', 'info')
                 else:
                     dv_create(SETS['stock'], {
                         f"{PREFIX}masanpham": ma,
                         f"{PREFIX}warehouse": wh_code,
                         f"{PREFIX}warehouseid": wh_id,
-                        f"{PREFIX}soluongton": int(qty),
+                        f"{PREFIX}soluongton": qty_val,
                     })
-                    flash(f'Đã tạo dòng tồn kho mới: {ma} @ {wh_code} = {qty}', 'info')
+                    flash(f'Đã tạo dòng tồn kho mới: {ma} @ {wh_code} = {qty_val}', 'info')
+                note_params = {
+                    'note_ma': ma,
+                    'note_wh': wh_code,
+                    'note_qty': str(qty_val),
+                    'note_ts': now,
+                    'note_serial': '0',
+                }
         except Exception as e:
             flash(f'Lỗi: {e}', 'error')
+        if note_params:
+            note_params['open_import_note'] = '1'
+            return redirect(url_for('import_serials', **note_params))
         return redirect(url_for('import_serials'))
     # GET: show form with warehouse list and product taxonomy filters
     loai = (request.args.get('loai') or '').strip()
@@ -907,17 +949,18 @@ def import_serials():
         warehouses = dv_list(SETS['warehouse'], top=1000, orderby=f"{PREFIX}makho asc")
     except Exception:
         warehouses = []
-    # For demo flows, include both main and DEMO warehouses but restrict to HN/DN/HCM regions
+    # Chỉ cho phép nhập hàng vào kho chính (không DEMO/MƯỢN)
     try:
-        _whs = []
+        filtered = []
         for w in warehouses:
             code = (w.get(f"{PREFIX}makho") or '').strip()
             if not code:
                 continue
-            reg = _region_from_code(code)
-            if reg in ('HN','DN','HCM'):
-                _whs.append(w)
-        warehouses = _whs
+            code_upper = code.upper()
+            if 'DEMO' in code_upper or 'MUON' in code_upper or 'MƯỢN' in code_upper:
+                continue
+            filtered.append(w)
+        warehouses = filtered
     except Exception:
         pass
     try:
@@ -942,7 +985,141 @@ def import_serials():
             continue
         ma_options.append((code, name))
     ma_options.sort(key=lambda x: (x[0] or ''))
-    return render_template('import.html', warehouses=warehouses, products=products, ma_options=ma_options, loai_options=loai_options, brand_options=brand_options, loai=loai, thuonghieu=thuonghieu, PREFIX=PREFIX)
+    note_ts = (request.args.get('note_ts') or '').strip()
+    note_ma = (request.args.get('note_ma') or '').strip()
+    note_wh = (request.args.get('note_wh') or '').strip()
+    note_qty = (request.args.get('note_qty') or '').strip()
+    note_serial = (request.args.get('note_serial') or '').strip()
+    open_import_note = (request.args.get('open_import_note') or '').strip() == '1'
+    import_note_ctx = {'shouldOpen': False, 'query': {}}
+    if open_import_note and note_ts and note_ma and note_wh:
+        import_note_ctx = {
+            'shouldOpen': True,
+            'query': {
+                'ts': note_ts,
+                'ma': note_ma,
+                'wh': note_wh,
+                'qty': note_qty,
+                'serial_mode': note_serial or '0',
+            },
+        }
+    return render_template('import.html',
+                           warehouses=warehouses,
+                           products=products,
+                           ma_options=ma_options,
+                           loai_options=loai_options,
+                           brand_options=brand_options,
+                           loai=loai,
+                           thuonghieu=thuonghieu,
+                           PREFIX=PREFIX,
+                           import_note_ctx=import_note_ctx)
+
+
+@app.route('/import_note')
+@login_required
+def import_note():
+    ts = (request.args.get('ts') or '').strip()
+    ma = (request.args.get('ma') or '').strip()
+    wh = (request.args.get('wh') or '').strip()
+    qty_raw = (request.args.get('qty') or '0').strip()
+    serial_mode = (request.args.get('serial_mode') or '').strip()
+    if not (ts and ma and wh):
+        flash('Thiếu tham số để in phiếu nhập', 'error')
+        return redirect(url_for('import_serials'))
+    try:
+        qty = int(qty_raw)
+    except Exception:
+        qty = 0
+    if qty < 0:
+        qty = 0
+    try:
+        if ts.endswith('Z'):
+            dtd = datetime.strptime(ts, '%Y-%m-%dT%H:%M:%SZ')
+        else:
+            dtd = datetime.fromisoformat(ts)
+        dmy = dtd.strftime('%d/%m/%Y')
+        hm = dtd.strftime('%H:%M')
+    except Exception:
+        dmy = ts
+        hm = ''
+    try:
+        docno = ''.join(ch for ch in ts if ch.isdigit()) or ts
+    except Exception:
+        docno = ts
+    product_row = None
+    try:
+        prows = dv_list(SETS['product'], top=1, filter_q=f"{PREFIX}masanpham eq '{ma}'")
+        if prows:
+            product_row = prows[0]
+    except Exception:
+        product_row = None
+    product_name = ''
+    product_unit = ''
+    product_brand = ''
+    product_type = ''
+    if product_row:
+        product_name = (product_row.get(f"{PREFIX}tensanpham") or '').strip()
+        product_unit = (product_row.get(f"{PREFIX}donvi") or '').strip()
+        product_brand = (product_row.get(f"{PREFIX}thuonghieu") or '').strip()
+        product_type = (product_row.get(f"{PREFIX}loai") or '').strip()
+    wh_name = ''
+    try:
+        wrows = dv_list(SETS['warehouse'], top=1, filter_q=f"{PREFIX}makho eq '{wh}'")
+        if wrows:
+            wh_name = (wrows[0].get(f"{PREFIX}tenkho") or '').strip()
+    except Exception:
+        wh_name = ''
+    wh_display = f"{wh} - {wh_name}" if wh_name else wh
+    serials = []
+    try:
+        filter_q = f"{PREFIX}masanpham eq '{ma}' and {PREFIX}warehouse eq '{wh}' and {PREFIX}ngaynhap eq '{ts}'"
+        serial_rows = dv_list_all(SETS['serial'], filter_q=filter_q)
+    except Exception:
+        serial_rows = []
+    for row in serial_rows:
+        val = (row.get(f"{PREFIX}serial") or '').strip()
+        if val:
+            serials.append(val)
+    serials = sorted(serials)
+    serial_count = len(serials)
+    mode = serial_mode or ('1' if serial_count else '0')
+    company_name = os.getenv('COMPANY_NAME', '')
+    company_addr = os.getenv('COMPANY_ADDRESS', '')
+    company_phone = os.getenv('COMPANY_PHONE', '')
+    try:
+        brand_name = (company_name.split(' ')[0].lower() if company_name else 'multimex')
+    except Exception:
+        brand_name = 'multimex'
+    prepared_by = ''
+    try:
+        prepared_by = getattr(current_user, 'username', '') or current_user.get_id() or ''
+    except Exception:
+        prepared_by = ''
+    return render_template(
+        'import_note.html',
+        ts=ts,
+        dmy=dmy,
+        hm=hm,
+        docno=docno,
+        ma=ma,
+        product_name=product_name,
+        product_unit=product_unit,
+        product_brand=product_brand,
+        product_type=product_type,
+        qty=qty,
+        serials=serials,
+        serial_count=serial_count,
+        serial_mode=mode,
+        warehouse_code=wh,
+        warehouse_name=wh_name,
+        warehouse_display=wh_display,
+        prepared_by=prepared_by,
+        company_name=company_name,
+        company_addr=company_addr,
+        company_phone=company_phone,
+        brand_name=brand_name,
+        PREFIX=PREFIX,
+    )
 
 
 @app.route('/export', methods=['GET', 'POST'])
@@ -1156,11 +1333,26 @@ def export_serials():
     ts = (request.args.get('ts') or '').strip()
     cust = (request.args.get('cust') or '').strip()
     ma = (request.args.get('ma') or '').strip()
+    ma_lower = ma.lower()
     open_flag = (request.args.get('open') or '').strip()
     try:
         warehouses = dv_list(SETS['warehouse'], top=1000, orderby=f"{PREFIX}makho asc")
     except Exception:
         warehouses = []
+    # Chỉ cho phép xuất hàng từ kho chính (không DEMO/MƯỢN)
+    try:
+        filtered = []
+        for w in warehouses:
+            code = (w.get(f"{PREFIX}makho") or '').strip()
+            if not code:
+                continue
+            code_upper = code.upper()
+            if 'DEMO' in code_upper or 'MUON' in code_upper or 'MƯỢN' in code_upper:
+                continue
+            filtered.append(w)
+        warehouses = filtered
+    except Exception:
+        pass
     try:
         customers = dv_list_all(SETS['customer'])
     except Exception:
@@ -1557,12 +1749,53 @@ def transfer_serials():
         if code:
             ma_options.append((code, name))
     ma_options.sort(key=lambda x: (x[0] or ''))
+    loai_options = sorted({ (p.get(f"{PREFIX}loai") or '').strip() for p in products if (p.get(f"{PREFIX}loai") or '').strip() })
+    product_catalog = []
+    for p in products:
+        code = (p.get(f"{PREFIX}masanpham") or '').strip()
+        if not code:
+            continue
+        name = (p.get(f"{PREFIX}tensanpham") or '').strip()
+        loai_val = (p.get(f"{PREFIX}loai") or '').strip()
+        brand_val = (p.get(f"{PREFIX}thuonghieu") or '').strip()
+        product_catalog.append({
+            'code': code,
+            'name': name,
+            'loai': loai_val,
+            'brand': brand_val,
+        })
+    product_catalog.sort(key=lambda x: x['code'] or '')
     # flags for opening print after success
     ts = (request.args.get('ts') or '').strip()
     frm = (request.args.get('frm') or '').strip()
     to = (request.args.get('to') or '').strip()
     open_flag = bool(request.args.get('open'))
-    return render_template('transfer.html', warehouses=warehouses, ma_options=ma_options, PREFIX=PREFIX, ts=ts or None, frm=frm or None, to=to or None, open_flag=open_flag)
+    def _warehouse_display(code_val: str) -> str:
+        code_val = (code_val or '').strip()
+        if not code_val:
+            return ''
+        for w in warehouses or []:
+            wcode = (w.get(f"{PREFIX}makho") or '').strip()
+            if wcode == code_val:
+                wname = (w.get(f"{PREFIX}tenkho") or '').strip()
+                return f"{wcode} - {wname}" if wname else wcode
+        return code_val
+    frm_display = _warehouse_display(frm)
+    to_display = _warehouse_display(to)
+    return render_template(
+        'transfer.html',
+        warehouses=warehouses,
+        ma_options=ma_options,
+        PREFIX=PREFIX,
+        ts=ts or None,
+        frm=frm or None,
+        to=to or None,
+        open_flag=open_flag,
+        product_catalog=product_catalog,
+        loai_options=loai_options,
+        frm_display=frm_display or None,
+        to_display=to_display or None,
+    )
 
 
 @app.route('/transfer_note')
@@ -1710,6 +1943,10 @@ def transfer_note():
                            company_addr=company_addr,
                            company_phone=company_phone,
                            brand_name=brand_name,
+                           cust_name=cust_name,
+                           cust_phone=cust_phone,
+                           cust_addr=cust_addr,
+                           cust_ship=cust_ship,
                            PREFIX=PREFIX)
 
 
@@ -1806,7 +2043,7 @@ def demo_transfer():
         giver = (request.form.get('giver') or '').strip()
         is_return = action in ('RETURN', 'TRA', 'TRAD', 'TR')
         if not is_return and not cust:
-            flash('Vui lòng nhập Khách hàng (bắt buộc cho chuyển DEMO)', 'error')
+            flash('Vui lòng nhập Khách hàng (bắt buộc cho điều chuyển DEMO)', 'error')
             return redirect(url_for('demo_transfer'))
         # Append customer to note (KH: ...) for easier visibility in logs/exports
         if cust:
@@ -1853,6 +2090,8 @@ def demo_transfer():
         serials_list = (serials_list + ['']*n)[:n]
         now = now_iso()
 
+        blocked_serials: list[str] = []
+
         def process_one(ma: str, qty: str, serials: str) -> tuple[int, int]:
             ma = (ma or '').strip(); qty = (qty or '').strip(); serials = (serials or '').strip()
             if not ma:
@@ -1884,12 +2123,17 @@ def demo_transfer():
                     existing = dv_list_all(SETS['serial'], filter_q=f"{PREFIX}masanpham eq '{ma}' and {PREFIX}warehouse eq '{from_code}'")
                 except Exception:
                     existing = []
-                existing_set = {str((r.get(f"{PREFIX}serial") or '')).strip().upper() for r in existing}
+                existing_map = {}
+                for r in existing:
+                    key = str((r.get(f"{PREFIX}serial") or '')).strip().upper()
+                    if key:
+                        existing_map[key] = r
+                existing_set = set(existing_map.keys())
                 not_found = [items[i] for i,sn in enumerate(items_norm) if sn not in existing_set]
                 if not_found: return (0, len(not_found))
                 # Validate all serials map to the same product code
                 try:
-                    serial_rows = [r for r in existing if str((r.get(f"{PREFIX}serial") or '')).strip().upper() in set(items_norm)]
+                    serial_rows = [existing_map.get(sn) for sn in items_norm if existing_map.get(sn)]
                     codes_seen = { (r.get(f"{PREFIX}masanpham") or '').strip() for r in serial_rows }
                     if len(codes_seen) > 1:
                         return (0, len(items))
@@ -1898,9 +2142,14 @@ def demo_transfer():
                 ok=fail=0
                 for s in items:
                     try:
-                        rows = dv_list(SETS['serial'], top=1, filter_q=f"{PREFIX}masanpham eq '{ma}' and {PREFIX}serial eq '{s}' and {PREFIX}warehouse eq '{from_code}'")
-                        if rows:
-                            gid = rows[0].get(f"{PREFIX}serialid") or rows[0].get('id')
+                        row = existing_map.get(s.upper())
+                        if row:
+                            exported_flag = str(row.get(f"{PREFIX}ngayxuat") or '').strip()
+                            if exported_flag and not is_return:
+                                blocked_serials.append(s)
+                                fail += 1
+                                continue
+                            gid = row.get(f"{PREFIX}serialid") or row.get('id')
                             dv_update(SETS['serial'], gid, {f"{PREFIX}warehouse": to_code, f"{PREFIX}warehouseid": to_id})
                             try:
                                 SQLB.adjust_stock(ma, from_code, -1)
@@ -1960,8 +2209,13 @@ def demo_transfer():
                 continue
             ok, fail = process_one(ma, qty, serials)
             total_ok += ok; total_fail += fail
+        if blocked_serials:
+            sample = ', '.join(blocked_serials[:5])
+            more = '' if len(blocked_serials) <= 5 else '...'
+            flash(f"Không thể điều chuyển DEMO serial đã ghi xuất: {sample}{more}. Vui lòng nhập lại kho chính trước khi điều chuyển DEMO.", 'error')
+
         if total_ok:
-            flash(f'Đã chuyển DEMO {total_ok} dòng/serial. Lỗi: {total_fail}', 'info')
+            flash(f'Đã điều chuyển DEMO {total_ok} dòng/serial. Lỗi: {total_fail}', 'info')
             # include customer code in redirect so print can show full info
             try:
                 cust_code = (cust.split(' - ')[0].strip() if (' - ' in cust) else cust)
@@ -1980,13 +2234,28 @@ def demo_transfer():
                 redirect_args['to_id'] = to_id
             return redirect(url_for('demo_transfer', **redirect_args))
         else:
-            flash('Không có dòng nào được chuyển DEMO', 'error')
+            if not blocked_serials:
+                flash('Không có dòng nào được điều chuyển DEMO', 'error')
             return redirect(url_for('demo_transfer'))
     # GET: show form
     try:
         warehouses = dv_list(SETS['warehouse'], top=1000, orderby=f"{PREFIX}makho asc")
     except Exception:
         warehouses = []
+    # Ẩn các kho MƯỢN khỏi danh sách lựa chọn cho điều chuyển demo
+    try:
+        filtered = []
+        for w in warehouses:
+            code = (w.get(f"{PREFIX}makho") or '').strip()
+            if not code:
+                continue
+            code_upper = code.upper()
+            if 'MUON' in code_upper or 'MƯỢN' in code_upper:
+                continue
+            filtered.append(w)
+        warehouses = filtered
+    except Exception:
+        pass
     # do not restrict source warehouses for demo flows — allow global selection
     # Product filters for UI (Loại/Thương hiệu)
     loai = (request.args.get('loai') or '').strip()
@@ -2300,10 +2569,10 @@ def muon_transfer():
             ok, fail = process_one(ma, qty, serials)
             total_ok += ok; total_fail += fail
         if total_ok:
-            flash(f'Đã chuyển MƯỢN {total_ok} dòng/serial. Lỗi: {total_fail}', 'info')
+            flash(f'Đã điều chuyển hàng mượn {total_ok} dòng/serial. Lỗi: {total_fail}', 'info')
             return redirect(url_for('muon_transfer', ts=now, frm=frm_code, to=to_code, cust=cust or '', open=1))
         else:
-            flash('Không có dòng nào được chuyển MƯỢN', 'error')
+            flash('Không có dòng nào được điều chuyển hàng mượn', 'error')
             return redirect(url_for('muon_transfer'))
     # GET: show form
     try:
@@ -2321,12 +2590,16 @@ def muon_transfer():
     # Filter to only main warehouses (exclude DEMO/MUON) for borrowing UI
     def _is_main_wh(w):
         mk = (w.get(f"{PREFIX}makho") or '').upper()
-        if 'DEMO' in mk or 'MUON' in mk:
+        if 'DEMO' in mk or 'MUON' in mk or 'MƯỢN' in mk:
             return False
         return _region_of(w) in {'HN','DN','HCM'}
     warehouses = [w for w in warehouses_all if _is_main_wh(w)]
     # MUON warehouses for destination selection
-    muon_warehouses = [w for w in warehouses_all if 'MUON' in ((w.get(f"{PREFIX}makho") or '').upper())]
+    muon_warehouses = []
+    for w in warehouses_all:
+        code_up = (w.get(f"{PREFIX}makho") or '').upper()
+        if 'MUON' in code_up and 'DEMO' not in code_up:
+            muon_warehouses.append(w)
     # Product filters for UI (Loại/Thương hiệu)
     loai = (request.args.get('loai') or '').strip()
     thuonghieu = (request.args.get('thuonghieu') or '').strip()
@@ -2339,34 +2612,70 @@ def muon_transfer():
     brand_options = sorted({ (p.get(f"{PREFIX}thuonghieu") or '').strip() for p in _prods_for_brand if (p.get(f"{PREFIX}thuonghieu") or '').strip() })
     if thuonghieu and thuonghieu not in brand_options:
         thuonghieu = ''
-    ma_options = []
+    product_catalog = []
     for p in prods:
-        code = (p.get(f"{PREFIX}masanpham") or '').strip(); name = (p.get(f"{PREFIX}tensanpham") or '').strip()
+        code = (p.get(f"{PREFIX}masanpham") or '').strip()
         if not code:
             continue
-        if loai and (p.get(f"{PREFIX}loai") or '').strip() != loai:
-            continue
-        if thuonghieu and (p.get(f"{PREFIX}thuonghieu") or '').strip() != thuonghieu:
-            continue
-        if code: ma_options.append((code,name))
-    ma_options.sort(key=lambda x: (x[0] or ''))
+        product_catalog.append({
+            'code': code,
+            'name': (p.get(f"{PREFIX}tensanpham") or '').strip(),
+            'loai': (p.get(f"{PREFIX}loai") or '').strip(),
+            'brand': (p.get(f"{PREFIX}thuonghieu") or '').strip(),
+        })
+    product_catalog.sort(key=lambda x: x['code'] or '')
+
     ts = (request.args.get('ts') or '').strip()
     frm = (request.args.get('frm') or '').strip()
     to = (request.args.get('to') or '').strip()
+    cust = (request.args.get('cust') or '').strip()
     open_flag = bool(request.args.get('open'))
     # provide customers for selection
     try:
-        customers = dv_list(SETS['customer'], top=1000, orderby=f"{PREFIX}makhachhang asc")
+        customers_raw = dv_list(SETS['customer'], top=1000, orderby=f"{PREFIX}makhachhang asc")
     except Exception:
-        customers = []
+        customers_raw = []
     cust_options = []
-    for c in customers:
-        code = (c.get(f"{PREFIX}makhachhang") or '').strip(); name = (c.get(f"{PREFIX}tenkhachhang") or '').strip()
-        if code: cust_options.append((code, name))
+    for c in customers_raw:
+        code = (c.get(f"{PREFIX}makhachhang") or '').strip()
+        name = (c.get(f"{PREFIX}tenkhachhang") or '').strip()
+        if code:
+            cust_options.append((code, name))
     cust_options.sort(key=lambda x: (x[0] or ''))
-    return render_template('muon.html', warehouses=warehouses, muon_warehouses=muon_warehouses, ma_options=ma_options, customers=cust_options, PREFIX=PREFIX,
+
+    def _warehouse_display(code_val: str) -> str:
+        mk = (code_val or '').strip()
+        if not mk:
+            return ''
+        for w in warehouses_all:
+            wcode = (w.get(f"{PREFIX}makho") or '').strip()
+            if wcode == mk:
+                wname = (w.get(f"{PREFIX}tenkho") or '').strip()
+                return f"{wcode} - {wname}" if wname else wcode
+        return mk
+
+    frm_display = _warehouse_display(frm)
+    to_display = _warehouse_display(to)
+
+    cust_display = ''
+    if cust:
+        for c in customers_raw:
+            code = (c.get(f"{PREFIX}makhachhang") or '').strip()
+            if code and code.lower() == cust.lower():
+                name = (c.get(f"{PREFIX}tenkhachhang") or '').strip()
+                cust_display = f"{code} - {name}" if name else code
+                break
+        if not cust_display:
+            cust_display = cust
+
+    default_action = 'RETURN' if (frm and 'MUON' in frm.upper()) else 'MUON'
+
+    return render_template('muon.html', warehouses=warehouses, muon_warehouses=muon_warehouses,
+                           customers=cust_options, product_catalog=product_catalog, PREFIX=PREFIX,
                            loai_options=loai_options, brand_options=brand_options, loai=loai, thuonghieu=thuonghieu,
-                           ts=ts or None, frm=frm or None, to=to or None, open_flag=open_flag)
+                           ts=ts or None, frm=frm or None, to=to or None, cust=cust or None, open_flag=open_flag,
+                           frm_display=frm_display or None, to_display=to_display or None,
+                           cust_display=cust_display or None, default_action=default_action)
 
 
 # Warehouses management
@@ -3047,163 +3356,6 @@ def admin_user_update(uid: str):
         flash(f'Lỗi cập nhật: {e}', 'error')
     return redirect(url_for('admin_users', edit=uid))
 
-@app.route('/serials')
-@login_required
-def serials():
-    # Query params
-    ma = (request.args.get('ma') or '').strip()
-    wh = (request.args.get('wh') or '').strip()
-    loai = (request.args.get('loai') or '').strip()
-    thuonghieu = (request.args.get('thuonghieu') or '').strip()
-    status = (request.args.get('status') or '').strip()  # '', 'in', 'out'
-    serial_q = (request.args.get('serial') or request.args.get('q') or '').strip()
-    page = int(request.args.get('page') or 1)
-    page_size = int(request.args.get('page_size') or 50)
-
-    # Fetch products upfront (for filters and name map)
-    try:
-        prods = dv_list(SETS['product'], top=1000)
-    except Exception:
-        prods = []
-
-    # Build lists for select options with hierarchical mapping: Brand within Loại
-    loai_options = sorted({ (p.get(f"{PREFIX}loai") or '').strip() for p in prods if (p.get(f"{PREFIX}loai") or '').strip() })
-    # Restrict brand options by selected loại
-    _prods_for_brand = [p for p in prods if ((p.get(f"{PREFIX}loai") or '').strip() == loai)] if loai else prods
-    brand_options = sorted({ (p.get(f"{PREFIX}thuonghieu") or '').strip() for p in _prods_for_brand if (p.get(f"{PREFIX}thuonghieu") or '').strip() })
-    # If current brand is not under the selected loại, clear it to keep mapping consistent
-    if thuonghieu and thuonghieu not in brand_options:
-        thuonghieu = ''
-    # Build product options filtered by selected loai/brand (or all if none selected)
-    ma_options = []
-    for p in prods:
-        code = (p.get(f"{PREFIX}masanpham") or '').strip()
-        name = (p.get(f"{PREFIX}tensanpham") or '').strip()
-        if not code:
-            continue
-        if loai and (p.get(f"{PREFIX}loai") or '').strip() != loai:
-            continue
-        if thuonghieu and (p.get(f"{PREFIX}thuonghieu") or '').strip() != thuonghieu:
-            continue
-        ma_options.append((code, name))
-    ma_options.sort(key=lambda x: (x[0] or ''))
-
-    # Determine product code filter set if loai/thuonghieu selected and no explicit ma
-    prod_filter_codes = []
-    if (loai or thuonghieu) and not ma:
-        for p in prods:
-            code = (p.get(f"{PREFIX}masanpham") or '').strip()
-            ok = True
-            if loai and (p.get(f"{PREFIX}loai") or '').strip() != loai:
-                ok = False
-            if thuonghieu and (p.get(f"{PREFIX}thuonghieu") or '').strip() != thuonghieu:
-                ok = False
-            if ok and code:
-                prod_filter_codes.append(code)
-
-    # Build base SQL filters (avoid complex OR because _parse_filter doesn't support it).
-    base_filters = []
-    if ma:
-        base_filters.append(f"{PREFIX}masanpham eq '{ma}'")
-
-    # Resolve warehouse input: accept either code or GUID and prefer matching by id when GUID provided
-    if wh:
-        try:
-            wh_code_res, wh_id_res, _ = _resolve_warehouse(wh)
-        except Exception:
-            wh_code_res, wh_id_res = '', None
-        if wh_id_res:
-            base_filters.append(f"{PREFIX}warehouseid eq '{wh_id_res}'")
-        elif wh_code_res:
-            base_filters.append(f"{PREFIX}warehouse eq '{wh_code_res}'")
-
-    # For serial substring searches, only use SQL when it's an exact token (no spaces/'*');
-    # otherwise we'll apply substring matching client-side.
-    exact_serial = (serial_q and ("'" not in serial_q) and (' ' not in serial_q) and ('*' not in serial_q))
-    if exact_serial:
-        base_filters.append(f"{PREFIX}serial eq '{serial_q}'")
-
-    filter_q = ' and '.join(base_filters) if base_filters else None
-
-    # Only fetch when user applied any filter; otherwise keep list empty
-    has_filter = bool(ma or wh or loai or thuonghieu or status or serial_q)
-    rows = []
-    if has_filter:
-        idx = 0
-        for chunk in SQLB.dv_iter_pages_safe(SETS['serial'], filter_q=filter_q, orderby=f"createdon desc", page_size=page_size, max_pages=page):
-            # Apply client-side filtering for product-code set (prod_filter_codes), status and substring
-            filtered_chunk = chunk
-            if prod_filter_codes:
-                pcs = set(prod_filter_codes)
-                filtered_chunk = [r for r in filtered_chunk if (r.get(f"{PREFIX}masanpham") or '').strip() in pcs]
-            # Status: 'in' means not exported (ngayxuat empty/None), 'out' means exported (non-empty)
-            if status == 'in':
-                filtered_chunk = [r for r in filtered_chunk if not (str(r.get(f"{PREFIX}ngayxuat") or '').strip())]
-            elif status == 'out':
-                filtered_chunk = [r for r in filtered_chunk if bool(str(r.get(f"{PREFIX}ngayxuat") or '').strip())]
-            # Serial substring client-side when not an exact_serial
-            if serial_q and not exact_serial:
-                sq = serial_q.lower()
-                filtered_chunk = [r for r in filtered_chunk if sq in str(r.get(f"{PREFIX}serial") or '').lower()]
-
-            idx += 1
-            if idx == page:
-                rows = filtered_chunk
-                break
-
-        # Client-side substring on the page rows (when not exact match)
-        if serial_q and not exact_serial:
-            sq = serial_q.lower()
-            rows = [r for r in rows if sq in str(r.get(f"{PREFIX}serial") or '').lower()]
-
-    # Prefetch names
-    try:
-        warehouses = dv_list(SETS['warehouse'], top=1000, orderby=f"{PREFIX}makho asc")
-    except Exception:
-        warehouses = []
-    pmap = { (p.get(f"{PREFIX}masanpham") or '').strip(): (p.get(f"{PREFIX}tensanpham") or '').strip() for p in prods }
-    wmap = { (w.get(f"{PREFIX}makho") or '').strip(): (w.get(f"{PREFIX}tenkho") or '').strip() for w in warehouses }
-
-    return render_template('serials.html', rows=rows, ma=ma, wh=wh, loai=loai, thuonghieu=thuonghieu, status=status, serial_q=serial_q, page=page, page_size=page_size, warehouses=warehouses, products=prods, ma_options=ma_options, loai_options=loai_options, brand_options=brand_options, has_filter=has_filter, pmap=pmap, wmap=wmap, PREFIX=PREFIX)
-
-@app.post('/serials/<guid>/update')
-@login_required
-def serial_update(guid: str):
-    ma_new = (request.form.get('ma') or '').strip()
-    serial_new = (request.form.get('serial') or '').strip()
-    wh_raw = (request.form.get('wh') or '').strip()
-    wh_code, wh_id, _ = _resolve_warehouse(wh_raw) if wh_raw else ('', None, None)
-    payload = {}
-    if ma_new:
-        payload[f"{PREFIX}masanpham"] = ma_new
-    if serial_new:
-        payload[f"{PREFIX}serial"] = serial_new
-    if wh_code:
-        payload[f"{PREFIX}warehouse"] = wh_code
-        if wh_id:
-            payload[f"{PREFIX}warehouseid"] = wh_id
-    if payload:
-        try:
-            dv_update(SETS['serial'], guid, payload)
-            flash('Đã cập nhật serial', 'info')
-        except Exception as e:
-            flash(f'Lỗi cập nhật: {e}', 'error')
-    # Preserve filters
-    keep = {k: (request.form.get(k) or '').strip() for k in ['keep_loai','keep_thuonghieu','keep_ma','keep_wh','keep_status','keep_serial','keep_page','keep_page_size']}
-    return redirect(url_for('serials',
-                            loai=keep.get('keep_loai',''),
-                            thuonghieu=keep.get('keep_thuonghieu',''),
-                            ma=keep.get('keep_ma',''),
-                            wh=keep.get('keep_wh',''),
-                            status=keep.get('keep_status',''),
-                            serial=keep.get('keep_serial',''),
-                            page=(keep.get('keep_page') or 1),
-                            page_size=(keep.get('keep_page_size') or 50)))
-
-# Removed bulk actions per request
-
-# Removed serials CSV export per request
-
 @app.route('/customers', methods=['GET', 'POST'])
 @login_required
 def customers():
@@ -3661,6 +3813,26 @@ def stock_report():
                                loai_options=loai_options, brand_options=brand_options,
                                page=1, page_size=0, total=0, total_pages=0, PREFIX=PREFIX, search_performed=False)
 
+    # Preload warehouse id->code map to resolve entries that only store warehouseid
+    try:
+        ware_rows = dv_list_all(SETS['warehouse'])
+    except Exception:
+        ware_rows = []
+    wh_id_to_code = {}
+    for w in ware_rows:
+        wid = str(w.get(f"{PREFIX}warehouseid") or '').strip()
+        code = str(w.get(f"{PREFIX}makho") or '').strip()
+        if wid and code:
+            wh_id_to_code[wid] = code
+    def _resolve_wh_code(row: dict) -> str:
+        code = str(row.get(f"{PREFIX}warehouse") or '').strip()
+        if code:
+            return code
+        wid = str(row.get(f"{PREFIX}warehouseid") or '').strip()
+        if wid:
+            return wh_id_to_code.get(wid, '')
+        return ''
+
     # Load stock and aggregate into required columns
     try:
         all_stock = dv_list(SETS['stock'], top=50000)
@@ -3673,7 +3845,7 @@ def stock_report():
         code = (r.get(f"{PREFIX}masanpham") or '').strip()
         if not _passes_prod_filters(code):
             continue
-        wh_code = (r.get(f"{PREFIX}warehouse") or '').strip()
+        wh_code = _resolve_wh_code(r)
         region = _region_from_code(wh_code)
         if region not in {'HN','DN','HCM'}:
             continue
@@ -3744,6 +3916,7 @@ def special_details():
     Trả về JSON: { ok, ma, kind, region, items: [{warehouse, qty, serials:[...] }], total_qty }
     """
     ma = (request.args.get('ma') or '').strip()
+    ma_canon = _canon(ma)
     kind = (request.args.get('kind') or '').strip().upper()
     region = (request.args.get('region') or '').strip().upper()
     if not ma or kind not in {'DEMO','MUON'} or region not in {'HN','DN','HCM'}:
@@ -3756,134 +3929,277 @@ def special_details():
             allw = dv_list(SETS['warehouse'], top=2000)
         except Exception:
             allw = []
-    special_codes = []
+    warehouse_code_map = {}
+    warehouse_region_map = {}
+    warehouse_name_map = {}
     for w in allw:
-        code = str(w.get(f"{PREFIX}makho") or '').strip()
+        code_raw = str(w.get(f"{PREFIX}makho") or '').strip()
+        wid = str(w.get(f"{PREFIX}warehouseid") or '').strip()
+        if wid and code_raw:
+            warehouse_code_map[wid] = code_raw
+        if wid:
+            warehouse_name_map[wid] = str(w.get(f"{PREFIX}tenkho") or '').strip()
+        region_raw = _region_from_code(code_raw)
+        if not region_raw:
+            try:
+                region_raw = _region_from_code(w.get(f"{PREFIX}khuvuc") or '')
+            except Exception:
+                region_raw = ''
+        if wid and region_raw:
+            warehouse_region_map[wid] = region_raw
+    def _code_from_inputs(code_val: str | None, wid_val: str | None) -> str:
+        code_val = (code_val or '').strip()
+        if code_val:
+            return code_val
+        wid_val = (wid_val or '').strip()
+        if wid_val:
+            return warehouse_code_map.get(wid_val, '')
+        return ''
+    def _region_from_inputs(code_val: str | None, wid_val: str | None) -> str:
+        code_val = (code_val or '').strip()
+        reg = _region_from_code(code_val) if code_val else ''
+        if reg:
+            return reg
+        wid_val = (wid_val or '').strip()
+        if wid_val:
+            return warehouse_region_map.get(wid_val, '') or ''
+        return ''
+
+    special_code_map: dict[str, str] = {}
+    def _register_special(code: str):
+        norm = (code or '').strip()
+        if not norm:
+            return
+        special_code_map[norm.upper()] = norm
+    for w in allw:
+        wid = str(w.get(f"{PREFIX}warehouseid") or '').strip()
+        code = _code_from_inputs(w.get(f"{PREFIX}makho") or '', wid)
         if not code:
             continue
         mk = code.upper()
-        if _region_from_code(code) != region:
+        if _region_from_inputs(code, wid) != region:
             continue
         if kind == 'DEMO' and 'DEMO' in mk:
-            special_codes.append(code)
+            _register_special(code)
         elif kind == 'MUON' and 'MUON' in mk:
-            special_codes.append(code)
+            _register_special(code)
+    try:
+        fallback_code, _fid = _resolve_special_dest(region, kind)
+        if fallback_code:
+            _register_special(fallback_code)
+    except Exception:
+        pass
     # Gom tồn theo kho và lấy serial chi tiết (nếu có)
     items = []
     total_qty = 0
     try:
-        # lấy tồn kho theo stockbalances
-        if special_codes:
-            code_set = set(special_codes)
-            # fetch stock balances for this product in special warehouses
+        # fetch stock balances for this product (used both for qty + fallback special code detection)
+        try:
+            stocks = dv_list(SETS['stock'], top=10000, filter_q=f"{PREFIX}masanpham eq '{ma}'")
+        except Exception:
+            stocks = []
+        if not stocks:
             try:
-                stocks = dv_list(SETS['stock'], top=10000, filter_q=f"{PREFIX}masanpham eq '{ma}'")
+                all_stocks = dv_list_all(SETS['stock'])
             except Exception:
-                stocks = []
+                all_stocks = []
+            if all_stocks:
+                stocks = [r for r in all_stocks if _canon(r.get(f"{PREFIX}masanpham")) == ma_canon]
+        # Fallback: nếu kho DEMO/MƯỢN chưa được khai báo trong danh mục kho, suy ra từ dữ liệu tồn kho
+        try:
+            for r in stocks:
+                wid = str(r.get(f"{PREFIX}warehouseid") or '').strip()
+                whc = _code_from_inputs(r.get(f"{PREFIX}warehouse") or '', wid)
+                if not whc:
+                    continue
+                reg_wh = _region_from_inputs(whc, wid)
+                if reg_wh != region:
+                    continue
+                mk = whc.upper()
+                if kind == 'DEMO' and 'DEMO' in mk:
+                    _register_special(whc)
+                elif kind == 'MUON' and 'MUON' in mk:
+                    _register_special(whc)
+        except Exception:
+            pass
+        if special_code_map:
             stock_by_wh = {}
             for r in stocks:
-                whc = str(r.get(f"{PREFIX}warehouse") or '').strip()
-                if whc in code_set:
+                wid = str(r.get(f"{PREFIX}warehouseid") or '').strip()
+                whc = _code_from_inputs(r.get(f"{PREFIX}warehouse") or '', wid)
+                norm = (whc or '').strip().upper()
+                if norm in special_code_map:
                     try:
                         q = int(r.get(f"{PREFIX}soluongton") or 0)
                     except Exception:
                         q = 0
-                    stock_by_wh[whc] = stock_by_wh.get(whc, 0) + q
-            # fetch serials present in those warehouses for this product
+                    stock_by_wh[norm] = stock_by_wh.get(norm, 0) + q
+        else:
+            stock_by_wh = {}
+        try:
+            serial_rows = dv_list_all(SETS['serial'], filter_q=f"{PREFIX}masanpham eq '{ma}'")
+        except Exception:
+            serial_rows = []
+        if not serial_rows:
             try:
-                serial_rows = dv_list_all(SETS['serial'], filter_q=f"{PREFIX}masanpham eq '{ma}'")
+                serial_rows_all = dv_list_all(SETS['serial'])
             except Exception:
-                serial_rows = []
-            serials_by_wh = {}
-            for s in serial_rows:
-                whc = str(s.get(f"{PREFIX}warehouse") or '').strip()
-                if whc in code_set and not str(s.get(f"{PREFIX}ngayxuat") or '').strip():
-                    serials_by_wh.setdefault(whc, []).append(str(s.get(f"{PREFIX}serial") or '').strip())
-            # Build details map: for each serial, find last matching transfer (demo/muon) with timestamp and customer
+                serial_rows_all = []
+            if serial_rows_all:
+                serial_rows = [s for s in serial_rows_all if _canon(s.get(f"{PREFIX}masanpham")) == ma_canon]
+        serials_by_wh = {}
+        serial_value_map = {}
+        for s in serial_rows:
+            wid = str(s.get(f"{PREFIX}warehouseid") or '').strip()
+            whc = _code_from_inputs(s.get(f"{PREFIX}warehouse") or '', wid)
+            norm = (whc or '').strip().upper()
+            reg_wh = _region_from_inputs(whc, wid)
+            if reg_wh == region:
+                mk = whc.upper()
+                if kind == 'DEMO' and 'DEMO' in mk:
+                    _register_special(whc)
+                elif kind == 'MUON' and 'MUON' in mk:
+                    _register_special(whc)
+            # Serial rows can retain ngayxuat from historical exports, so rely on current warehouse instead.
+            if norm in special_code_map:
+                sval = str(s.get(f"{PREFIX}serial") or '').strip()
+                if sval:
+                    serials_by_wh.setdefault(norm, []).append(sval)
+                    key = sval.strip().upper()
+                    if key and key not in serial_value_map:
+                        serial_value_map[key] = sval
+        if special_code_map:
+            stock_by_wh = stock_by_wh or {k: 0 for k in special_code_map.keys()}
+            # Build details map: find latest matching transfer for each serial regardless of casing
             serial_detail_map = {}
-            try:
-                for whc, slist in serials_by_wh.items():
-                    for ser in slist:
-                        if not ser or ser in serial_detail_map:
-                            continue
-                        rows_t = []
+            transfer_rows_cache = None
+            def _all_transfers():
+                nonlocal transfer_rows_cache
+                if transfer_rows_cache is None:
+                    try:
+                        transfer_rows_cache = dv_list_all(SETS['transfer'], orderby="createdon desc")
+                    except Exception:
+                        transfer_rows_cache = []
+                return transfer_rows_cache
+            serial_targets = { (ser or '').strip().upper() for slist in serials_by_wh.values() for ser in slist if ser }
+            if serial_targets:
+                fallback_rows = {}
+                try:
+                    rows_t = dv_list(SETS['transfer'], top=2000, filter_q=f"{PREFIX}masanpham eq '{ma}'", orderby="createdon desc")
+                except Exception:
+                    rows_t = []
+                if not rows_t:
+                    rows_t = [r for r in _all_transfers() if _canon(r.get(f"{PREFIX}masanpham")) == ma_canon]
+                for tr in rows_t or []:
+                    ser_raw = str(tr.get(f"{PREFIX}serial") or '').strip()
+                    if not ser_raw:
+                        continue
+                    ser_key = ser_raw.upper()
+                    if ser_key not in serial_targets or ser_key in serial_detail_map:
+                        continue
+                    note_l = str(tr.get(f"{PREFIX}note") or '').lower()
+                    flow = str(tr.get(f"{PREFIX}flow_type") or '').lower()
+                    is_demo = bool(tr.get(f"{PREFIX}is_demo") or False)
+                    to_code = str(tr.get(f"{PREFIX}to") or '').strip()
+                    kind_ok = False
+                    if kind == 'DEMO':
+                        kind_ok = ('demo' in note_l) or (flow == 'demo') or is_demo
+                    else:
+                        kind_ok = ('muon' in note_l) or (flow == 'muon')
+                    if not kind_ok:
+                        continue
+                    if to_code and to_code.strip().upper() in special_code_map:
+                        serial_detail_map[ser_key] = tr
+                        continue
+                    if ser_key not in fallback_rows:
+                        fallback_rows[ser_key] = tr
+                for key, row in fallback_rows.items():
+                    if key not in serial_detail_map:
+                        serial_detail_map[key] = row
+                missing_keys = serial_targets - set(serial_detail_map.keys())
+                if missing_keys:
+                    for key in missing_keys:
+                        orig = serial_value_map.get(key, key)
+                        rows_m = []
                         try:
-                            rows_t = dv_list(SETS['transfer'], top=10, filter_q=f"{PREFIX}serial eq '{ser}'", orderby="createdon desc")
+                            rows_m = dv_list(SETS['transfer'], top=20, filter_q=f"{PREFIX}serial eq '{orig}'", orderby="createdon desc")
                         except Exception:
-                            rows_t = []
+                            rows_m = []
+                        if not rows_m:
+                            rows_m = [r for r in _all_transfers() if _canon(r.get(f"{PREFIX}serial")) == key]
                         picked = None
-                        for tr in rows_t or []:
+                        for tr in rows_m or []:
                             note_l = str(tr.get(f"{PREFIX}note") or '').lower()
                             flow = str(tr.get(f"{PREFIX}flow_type") or '').lower()
                             is_demo = bool(tr.get(f"{PREFIX}is_demo") or False)
                             to_code = str(tr.get(f"{PREFIX}to") or '').strip()
-                            from_code = str(tr.get(f"{PREFIX}from") or '').strip()
                             kind_ok = False
                             if kind == 'DEMO':
                                 kind_ok = ('demo' in note_l) or (flow == 'demo') or is_demo
-                                # Prefer records whose destination is a special warehouse
-                                if not kind_ok:
-                                    continue
-                                if to_code and to_code in code_set:
-                                    picked = tr
-                                    break
-                                # else keep the first kind_ok as a fallback
-                                if not picked:
-                                    picked = tr
                             else:
-                                # MUON
                                 kind_ok = ('muon' in note_l) or (flow == 'muon')
-                                if not kind_ok:
-                                    continue
-                                if to_code and to_code in code_set:
-                                    picked = tr
-                                    break
-                                if not picked:
-                                    picked = tr
+                            if not kind_ok:
+                                continue
+                            if to_code and to_code.strip().upper() in special_code_map:
+                                picked = tr
+                                break
+                            if not picked:
+                                picked = tr
                         if picked:
-                            ts = picked.get(f"{PREFIX}timestamp") or picked.get('createdon')
-                            cust = picked.get(f"{PREFIX}customer") or ''
-                            if not cust:
-                                # Fallback: parse from note pattern 'KH: ...'
-                                try:
-                                    raw_note = str(picked.get(f"{PREFIX}note") or '')
-                                    low = raw_note
-                                    if 'KH:' in low:
-                                        seg = low.split('KH:', 1)[1].strip()
-                                        # take until next separator '|' if exists
-                                        if '|' in seg:
-                                            seg = seg.split('|',1)[0].strip()
-                                        cust = seg
-                                except Exception:
-                                    pass
-                            borrower = picked.get(f"{PREFIX}borrower") or ''
-                            reason = picked.get(f"{PREFIX}reason") or ''
-                            giver = picked.get(f"{PREFIX}giver") or ''
-                            serial_detail_map[ser] = {
-                                'timestamp': ts,
-                                'customer': cust,
-                                'borrower': borrower,
-                                'reason': reason,
-                                'giver': giver,
-                                'from': picked.get(f"{PREFIX}from"),
-                                'to': picked.get(f"{PREFIX}to"),
-                                'note': picked.get(f"{PREFIX}note")
-                            }
-            except Exception:
-                pass
+                            serial_detail_map[key] = picked
+                # Convert transfer rows into lightweight dicts
+                for key, picked in list(serial_detail_map.items()):
+                    ts = picked.get(f"{PREFIX}timestamp") or picked.get('createdon')
+                    cust = picked.get(f"{PREFIX}customer") or ''
+                    if not cust:
+                        try:
+                            raw_note = str(picked.get(f"{PREFIX}note") or '')
+                            if 'KH:' in raw_note:
+                                seg = raw_note.split('KH:', 1)[1].strip()
+                                if '|' in seg:
+                                    seg = seg.split('|', 1)[0].strip()
+                                cust = seg
+                        except Exception:
+                            pass
+                    borrower = picked.get(f"{PREFIX}borrower") or ''
+                    reason = picked.get(f"{PREFIX}reason") or ''
+                    giver = picked.get(f"{PREFIX}giver") or ''
+                    serial_raw = serial_value_map.get(key, key)
+                    serial_detail_map[key] = {
+                        'serial_raw': serial_raw,
+                        'timestamp': ts,
+                        'customer': cust,
+                        'borrower': borrower,
+                        'reason': reason,
+                        'giver': giver,
+                        'from': picked.get(f"{PREFIX}from"),
+                        'to': picked.get(f"{PREFIX}to"),
+                        'note': picked.get(f"{PREFIX}note"),
+                    }
+                # ensure serial lists include entries derived from transfer logs
+                for key, info in serial_detail_map.items():
+                    to_norm = _canon(info.get('to'))
+                    if to_norm and to_norm in special_code_map:
+                        val = info.get('serial_raw') or serial_value_map.get(key) or key
+                        if val:
+                            bucket = serials_by_wh.setdefault(to_norm, [])
+                            if val not in bucket:
+                                bucket.append(val)
             # Build items list for each special warehouse code
-            for whc in sorted(code_set):
-                qty = int(stock_by_wh.get(whc, 0))
-                serials = serials_by_wh.get(whc, [])
+            for norm in sorted(special_code_map.keys()):
+                display_code = special_code_map.get(norm, norm)
+                qty = int(stock_by_wh.get(norm, 0))
+                serials = serials_by_wh.get(norm, [])
                 # tổng qty: ưu tiên số lượng tồn kho; nếu bằng 0 nhưng có serials, dùng len(serials)
                 q_final = qty if qty > 0 else len([s for s in serials if s])
                 if q_final > 0:
                     # enrich serials with details if available
                     ser_details = []
                     for s in serials:
-                        info = serial_detail_map.get(s) or {}
+                        key = (s or '').strip().upper()
+                        info = serial_detail_map.get(key) or {}
                         ser_details.append({
-                            'serial': s,
+                            'serial': info.get('serial_raw', s) or s,
                             'customer': info.get('customer',''),
                             'borrower': info.get('borrower',''),
                             'reason': info.get('reason',''),
@@ -3893,7 +4209,7 @@ def special_details():
                             'to': info.get('to',''),
                             'note': info.get('note','')
                         })
-                    items.append({'warehouse': whc, 'qty': q_final, 'serials': serials, 'serial_details': ser_details})
+                    items.append({'warehouse': display_code, 'qty': q_final, 'serials': serials, 'serial_details': ser_details})
                     total_qty += q_final
     except Exception:
         items = items if 'items' in locals() else []
@@ -3929,6 +4245,25 @@ def stock_csv():
 
     # Load stock and aggregate into matrix columns like the HTML view
     try:
+        ware_rows = dv_list_all(SETS['warehouse'])
+    except Exception:
+        ware_rows = []
+    wh_id_to_code = {}
+    for w in ware_rows:
+        wid = str(w.get(f"{PREFIX}warehouseid") or '').strip()
+        code = str(w.get(f"{PREFIX}makho") or '').strip()
+        if wid and code:
+            wh_id_to_code[wid] = code
+    def _resolve_wh_code(row: dict) -> str:
+        code = str(row.get(f"{PREFIX}warehouse") or '').strip()
+        if code:
+            return code
+        wid = str(row.get(f"{PREFIX}warehouseid") or '').strip()
+        if wid:
+            return wh_id_to_code.get(wid, '')
+        return ''
+
+    try:
         all_stock = dv_list(SETS['stock'], top=50000)
     except Exception:
         all_stock = []
@@ -3939,7 +4274,7 @@ def stock_csv():
         code = (r.get(f"{PREFIX}masanpham") or '').strip()
         if not _passes(code):
             continue
-        wh_code = (r.get(f"{PREFIX}warehouse") or '').strip()
+        wh_code = _resolve_wh_code(r)
         region = _region_from_code(wh_code)
         if region not in {'HN','DN','HCM'}:
             continue

@@ -4,10 +4,30 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>QLKHO Web</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
   <style>
-    body { padding-top: 70px; }
-    textarea { font-family: monospace; }
+    :root {
+      --app-font: 'Space Grotesk','Be Vietnam Pro','Segoe UI',sans-serif;
+      --app-text: #0f172a;
+      --app-bg: #f4f6fb;
+    }
+    body {
+      padding-top: 70px;
+      font-family: var(--app-font);
+      color: var(--app-text);
+      background: var(--app-bg);
+      min-height: 100vh;
+    }
+    textarea,
+    input,
+    select,
+    button,
+    .form-control {
+      font-family: inherit;
+    }
   </style>
 </head>
 <body>
@@ -21,12 +41,11 @@
       <ul class="navbar-nav me-auto mb-2 mb-lg-0">
   <li class="nav-item"><a class="nav-link" href="{{ url_for('stock_report') }}">Tồn kho</a></li>
   <li class="nav-item"><a class="nav-link" href="{{ url_for('products') }}">Thông tin sản phẩm</a></li>
-  <li class="nav-item"><a class="nav-link" href="{{ url_for('customers') }}">Khách hàng</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('import_serials') }}">Nhập Serial</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('serials') }}">Thông tin Serial</a></li>
+  <li class="nav-item"><a class="nav-link" href="{{ url_for('customers') }}">Thông tin khách hàng</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('import_serials') }}">Nhập hàng</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('export_serials') }}">Xuất kho</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('demo_transfer') }}">Hàng Demo</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('muon_transfer') }}">Hàng Mượn</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('demo_transfer') }}">Điều chuyển Demo</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('muon_transfer') }}">Điều chuyển hàng mượn</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('transfer_serials') }}">Điều Chuyển</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('history') }}">Tra Cứu Lịch sử</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('warranty') }}">Bảo Hành</a></li>

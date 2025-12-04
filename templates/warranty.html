@@ -1,159 +1,251 @@
 {% extends 'base.html' %}
 {% block content %}
-<h3>Bảo hành</h3>
-<div class="card mb-4">
-  <div class="card-header">Tạo phiếu bảo hành</div>
-  <div class="card-body">
-    <form method="post">
-          <div class="mb-2">
-            <label class="form-label">Serial</label>
-            <div class="input-group">
-              <input class="form-control" name="serial" id="warranty_serial_input" placeholder="Có thể để trống nếu nhập Mã SP">
-              <button class="btn btn-outline-secondary" type="button" id="warranty_lookup_btn">Lấy thông tin</button>
-            </div>
-            <div class="form-text">Nhập Serial rồi nhấn Enter hoặc nút "Lấy thông tin" để tự điền sản phẩm/khách hàng.</div>
+{% set status_styles = {
+  'received': 'status-chip status-chip-received',
+  'processing': 'status-chip status-chip-processing',
+  'done': 'status-chip status-chip-done'
+} %}
+
+<style>
+  .warranty-shell{
+    font-family:var(--app-font, 'Space Grotesk','Segoe UI',sans-serif);
+    background:linear-gradient(135deg,#f0f9ff 0%,#fdf4ff 52%,#ffffff 100%);
+    border-radius:30px;
+    padding:28px;
+    box-shadow:0 30px 80px rgba(15,23,42,.12);
+    margin-bottom:32px;
+  }
+  .warranty-hero{
+    display:flex;
+    flex-wrap:wrap;
+    gap:18px;
+    justify-content:space-between;
+    align-items:flex-start;
+    border-bottom:1px solid rgba(15,23,42,.08);
+    padding-bottom:20px;
+    margin-bottom:24px;
+  }
+  .warranty-hero h1{margin:0;font-weight:700;font-size:2.1rem;letter-spacing:.01em;}
+  .warranty-hero p{margin:6px 0 0;color:#475569;max-width:560px;}
+  .warranty-chips{display:flex;flex-wrap:wrap;gap:10px;}
+  .warranty-chip{background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:999px;padding:6px 16px;font-size:.9rem;color:#0f172a;}
+  .warranty-panel{background:#fff;border-radius:24px;padding:24px;box-shadow:0 14px 40px rgba(15,23,42,.08);}
+  .warranty-grid{display:grid;gap:24px;}
+  @media(min-width:992px){.warranty-grid{grid-template-columns:1.05fr .95fr;}}
+  .panel-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;}
+  .panel-header h5{margin:0;font-weight:600;}
+  .panel-header p{color:#64748b;font-size:.92rem;margin:0;}
+  .inline-hint{font-size:.85rem;color:#64748b;}
+  .warranty-info-card{border:1px dashed rgba(14,116,144,.4);background:#ecfeff;border-radius:14px;padding:14px;font-size:.9rem;color:#0f172a;}
+  .status-chip{display:inline-flex;align-items:center;gap:6px;font-size:.85rem;padding:4px 10px;border-radius:999px;font-weight:500;}
+  .status-chip-received{background:#eef2ff;color:#4338ca;}
+  .status-chip-processing{background:#fff7ed;color:#c2410c;}
+  .status-chip-done{background:#ecfdf5;color:#047857;}
+  .results-shell{background:#fff;border-radius:24px;padding:0;box-shadow:0 16px 45px rgba(15,23,42,.08);overflow:hidden;}
+  .results-header{padding:20px 24px;border-bottom:1px solid rgba(15,23,42,.08);display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:center;}
+  .table-responsive{max-height:480px;}
+  .table thead th{position:sticky;top:0;background:#f8fafc;border-bottom:1px solid rgba(15,23,42,.1);}
+  .empty-state{padding:32px;text-align:center;color:#94a3b8;font-size:1rem;}
+</style>
+
+<div class="warranty-shell">
+  <div class="warranty-hero">
+    <div>
+      <h1>Quản lý bảo hành</h1>
+      <p>Tiếp nhận – xử lý – hoàn tất tất cả yêu cầu bảo hành trên một màn hình. Tra cứu lịch sử theo serial, khách hàng hoặc trạng thái.</p>
+    </div>
+    <div class="warranty-chips">
+      <span class="warranty-chip">Bước 1 · Nhập serial để tự điền dữ liệu</span>
+      <span class="warranty-chip">Bước 2 · Ghi nhận lỗi & phụ kiện</span>
+      <span class="warranty-chip">Bước 3 · Theo dõi tiến độ, cập nhật trạng thái</span>
+    </div>
+  </div>
+
+  <section class="warranty-panel warranty-grid mb-4">
+    <div>
+      <div class="panel-header">
+        <div>
+          <h5>Tạo phiếu bảo hành</h5>
+          <p>Nhập serial để hệ thống tự điền tên sản phẩm, khách hàng và lịch sử xuất gần nhất.</p>
+        </div>
+      </div>
+      <form method="post" class="row g-3">
+        <div class="col-12">
+          <label class="form-label">Serial</label>
+          <div class="input-group">
+            <input class="form-control" name="serial" id="warranty_serial_input" placeholder="Có thể để trống nếu nhập Mã SP">
+            <button class="btn btn-outline-secondary" type="button" id="warranty_lookup_btn">Lấy thông tin</button>
           </div>
-          <div class="mb-2">
-            <label class="form-label">Mã SP</label>
-            <input class="form-control" name="ma" id="warranty_ma_input" placeholder="Có thể để trống nếu nhập Serial">
-          </div>
-          <div class="mb-2">
-            <label class="form-label">Tên SP</label>
-            <input class="form-control" id="warranty_product_name" placeholder="Tự động điền theo Serial" readonly>
-          </div>
-          <div class="mb-2">
-            <label class="form-label">Khách hàng (lần xuất gần nhất)</label>
-            <input class="form-control" name="customer" id="warranty_customer_input" placeholder="Ví dụ: KH-001 - Công ty ABC">
-            <div class="form-text">Có thể sửa lại nếu muốn ghi nhận khách hàng khác.</div>
-          </div>
-          <div class="mb-2 small text-muted">
-            Lần xuất gần nhất: <span id="warranty_last_timestamp">—</span>
-          </div>
-          <div class="mb-2">
-            <label class="form-label">Trạng thái</label>
-            <select class="form-select" name="status">
-              <option value="received">Tiếp nhận</option>
-              <option value="processing">Đang xử lý</option>
-              <option value="done">Hoàn tất</option>
-            </select>
-          </div>
-          <div class="mb-2">
-            <label class="form-label">Phụ kiện kèm theo</label>
-            <textarea class="form-control" rows="2" name="accessories" placeholder="Ghi rõ phụ kiện đi kèm nếu có"></textarea>
-          </div>
-          <div class="mb-2">
-            <label class="form-label">Tình trạng lỗi</label>
-            <textarea class="form-control" rows="3" name="issue" placeholder="Mô tả lỗi khách hàng phản ánh"></textarea>
-          </div>
-          <div class="mb-2">
-            <label class="form-label">Công việc đã thực hiện</label>
-            <textarea class="form-control" rows="3" name="workdone" placeholder="Điền sau khi xử lý hoặc ghi chú ban đầu"></textarea>
-          </div>
-          <div class="mb-3">
-            <label class="form-label">Ghi chú</label>
-            <textarea class="form-control" rows="3" name="note"></textarea>
-          </div>
+          <div class="inline-hint">Nhập Serial rồi nhấn Enter hoặc “Lấy thông tin” để tự điền sản phẩm/khách hàng.</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Mã SP</label>
+          <input class="form-control" name="ma" id="warranty_ma_input" placeholder="Có thể để trống nếu nhập Serial">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Tên SP</label>
+          <input class="form-control" id="warranty_product_name" placeholder="Tự động điền theo Serial" readonly>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Khách hàng (lần xuất gần nhất)</label>
+          <input class="form-control" name="customer" id="warranty_customer_input" placeholder="Ví dụ: KH-001 - Công ty ABC">
+          <div class="inline-hint">Có thể chỉnh lại nếu ghi nhận khách hàng khác.</div>
+        </div>
+        <div class="col-12">
+          <div class="warranty-info-card">Lần xuất gần nhất: <strong id="warranty_last_timestamp">—</strong></div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Trạng thái</label>
+          <select class="form-select" name="status">
+            <option value="received">Tiếp nhận</option>
+            <option value="processing">Đang xử lý</option>
+            <option value="done">Hoàn tất</option>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Phụ kiện kèm theo</label>
+          <textarea class="form-control" rows="1" name="accessories" placeholder="Ghi rõ phụ kiện đi kèm nếu có"></textarea>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Tình trạng lỗi</label>
+          <textarea class="form-control" rows="2" name="issue" placeholder="Mô tả lỗi khách hàng phản ánh"></textarea>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Công việc đã thực hiện</label>
+          <textarea class="form-control" rows="2" name="workdone" placeholder="Điền sau khi xử lý hoặc ghi chú ban đầu"></textarea>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Ghi chú</label>
+          <textarea class="form-control" rows="2" name="note" placeholder="Thông tin thêm dành cho team bảo hành"></textarea>
+        </div>
+        <div class="col-12 text-end">
           <button class="btn btn-primary" type="submit">Tạo phiếu</button>
-    </form>
-  </div>
-</div>
+        </div>
+      </form>
+    </div>
+    <div>
+      <div class="panel-header">
+        <div>
+          <h5>Tra cứu phiếu</h5>
+          <p>Lọc nhanh theo serial, khách hàng, thời gian hoặc trạng thái xử lý.</p>
+        </div>
+      </div>
+      <form class="row g-3" method="get">
+        <input type="hidden" name="search" value="1">
+        <div class="col-12">
+          <label class="form-label">Serial</label>
+          <input class="form-control" name="serial" value="{{ serial_q }}" placeholder="Ví dụ: SN1234">
+        </div>
+        <div class="col-12">
+          <label class="form-label">Khách hàng</label>
+          <input class="form-control" name="cust" value="{{ cust_q }}" placeholder="Tên hoặc mã khách hàng">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Từ ngày</label>
+          <input class="form-control" type="date" name="date_from" value="{{ date_from_q }}">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Đến ngày</label>
+          <input class="form-control" type="date" name="date_to" value="{{ date_to_q }}">
+        </div>
+        <div class="col-12">
+          <label class="form-label">Trạng thái</label>
+          <select class="form-select" name="st">
+            <option value="" {{ ''==st and 'selected' or '' }}>Tất cả</option>
+            <option value="received" {{ 'received'==st and 'selected' or '' }}>Tiếp nhận</option>
+            <option value="processing" {{ 'processing'==st and 'selected' or '' }}>Đang xử lý</option>
+            <option value="done" {{ 'done'==st and 'selected' or '' }}>Hoàn tất</option>
+          </select>
+        </div>
+        <div class="col-12">
+          <button class="btn btn-outline-primary w-100" type="submit">Tra cứu</button>
+        </div>
+      </form>
+    </div>
+  </section>
 
-<form class="row g-2 mb-3 align-items-end" method="get">
-  <input type="hidden" name="search" value="1">
-  <div class="col-md-3 col-12">
-    <label class="form-label small mb-1">Serial</label>
-    <input class="form-control" name="serial" value="{{ serial_q }}" placeholder="Ví dụ: SN1234">
-  </div>
-  <div class="col-md-3 col-12">
-    <label class="form-label small mb-1">Khách hàng</label>
-    <input class="form-control" name="cust" value="{{ cust_q }}" placeholder="Tên/ mã KH">
-  </div>
-  <div class="col-md-2 col-6">
-    <label class="form-label small mb-1">Từ ngày</label>
-    <input class="form-control" type="date" name="date_from" value="{{ date_from_q }}">
-  </div>
-  <div class="col-md-2 col-6">
-    <label class="form-label small mb-1">Đến ngày</label>
-    <input class="form-control" type="date" name="date_to" value="{{ date_to_q }}">
-  </div>
-  <div class="col-md-2 col-12">
-    <label class="form-label small mb-1">Trạng thái</label>
-    <select class="form-select" name="st">
-      <option value="" {{ ''==st and 'selected' or '' }}>Tất cả</option>
-      <option value="received" {{ 'received'==st and 'selected' or '' }}>Tiếp nhận</option>
-      <option value="processing" {{ 'processing'==st and 'selected' or '' }}>Đang xử lý</option>
-      <option value="done" {{ 'done'==st and 'selected' or '' }}>Hoàn tất</option>
-    </select>
-  </div>
-  <div class="col-md-2 col-6">
-    <button class="btn btn-secondary w-100" type="submit">Tra cứu</button>
-  </div>
-</form>
-
-{% if not search_performed %}
-  <div class="alert alert-info">Nhập điều kiện tra cứu để hiển thị danh sách phiếu bảo hành.</div>
-{% else %}
-<div class="table-responsive" style="max-height: 480px; overflow-y: auto; overflow-x: auto;">
-  <table class="table table-sm table-striped align-middle text-nowrap">
-    <thead>
-      <tr>
-        <th>Serial</th>
-        <th>Mã SP</th>
-        <th>Tên SP</th>
-        <th>Khách hàng</th>
-        <th>Trạng thái</th>
-        <th>Ngày tạo</th>
-        <th>Ngày hoàn thành</th>
-        <th>Phụ kiện</th>
-        <th>Tình trạng lỗi</th>
-        <th>Công việc</th>
-        <th>Ghi chú</th>
-        <th>Cập nhật</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% if rows %}
-      {% for r in rows %}
-      {% set accessories_val = r.get(PREFIX+'accessories') or '' %}
-      {% set issue_val = r.get(PREFIX+'issue') or '' %}
-      {% set work_val = r.get(PREFIX+'workdone') or '' %}
-      {% set note_val = r.get(PREFIX+'note') or '' %}
-      <tr>
-        <td>{{ r[PREFIX+'serial'] }}</td>
-        <td>{{ r[PREFIX+'masanpham'] }}</td>
-        <td>{{ r['_product_name'] }}</td>
-        <td>{{ r.get(PREFIX+'customer') }}</td>
-        <td>{{ r['_status_label'] or r[PREFIX+'status'] }}</td>
-        <td>{{ r['createdon']|fmt_dt }}</td>
-        <td>{{ r[PREFIX+'completedon'] and r[PREFIX+'completedon']|fmt_dt }}</td>
-        <td class="text-nowrap text-truncate" style="max-width: 220px;" title="{{ accessories_val }}">{{ accessories_val }}</td>
-        <td class="text-nowrap text-truncate" style="max-width: 220px;" title="{{ issue_val }}">{{ issue_val }}</td>
-        <td class="text-nowrap text-truncate" style="max-width: 220px;" title="{{ work_val }}">{{ work_val }}</td>
-        <td class="text-nowrap text-truncate" style="max-width: 220px;" title="{{ note_val }}">{{ note_val }}</td>
-        <td>
-          {% set gid = r[PREFIX+'warrantyticketid'] or r['id'] %}
-          <button type="button"
-                  class="btn btn-sm btn-outline-primary"
-                  data-role="open-warranty-update"
-                  data-action="{{ url_for('warranty_update', guid=gid) }}"
-                  data-guid="{{ gid }}"
-                  data-status="{{ r[PREFIX+'status'] }}"
-                  data-note="{{ note_val }}"
-                  data-work="{{ work_val }}">
-            Cập nhật
-          </button>
-        </td>
-      </tr>
-      {% endfor %}
-      {% else %}
-        <tr>
-          <td colspan="12" class="text-center text-muted">Không tìm thấy phiếu nào khớp điều kiện.</td>
-        </tr>
+  <section class="results-shell">
+    <div class="results-header">
+      <div>
+        <h5 class="mb-0">Danh sách phiếu bảo hành</h5>
+        <small class="text-muted">Kéo ngang để xem đầy đủ nội dung dài.</small>
+      </div>
+      {% if search_performed %}
+        <span class="badge bg-primary-subtle text-primary">{{ rows|length }} phiếu</span>
       {% endif %}
-    </tbody>
-  </table>
+    </div>
+
+    {% if not search_performed %}
+      <div class="empty-state">Nhập điều kiện tra cứu để hiển thị danh sách phiếu bảo hành.</div>
+    {% else %}
+    <div class="table-responsive">
+      <table class="table table-sm align-middle text-nowrap">
+        <thead>
+          <tr>
+            <th>Serial</th>
+            <th>Mã SP</th>
+            <th>Tên SP</th>
+            <th>Khách hàng</th>
+            <th>Trạng thái</th>
+            <th>Ngày tạo</th>
+            <th>Ngày hoàn thành</th>
+            <th>Phụ kiện</th>
+            <th>Tình trạng lỗi</th>
+            <th>Công việc</th>
+            <th>Ghi chú</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if rows %}
+          {% for r in rows %}
+          {% set accessories_val = r.get(PREFIX+'accessories') or '' %}
+          {% set issue_val = r.get(PREFIX+'issue') or '' %}
+          {% set work_val = r.get(PREFIX+'workdone') or '' %}
+          {% set note_val = r.get(PREFIX+'note') or '' %}
+          {% set status_key = r[PREFIX+'status'] %}
+          <tr>
+            <td>{{ r[PREFIX+'serial'] }}</td>
+            <td>{{ r[PREFIX+'masanpham'] }}</td>
+            <td>{{ r['_product_name'] }}</td>
+            <td>{{ r.get(PREFIX+'customer') }}</td>
+            <td>
+              <span class="{{ status_styles.get(status_key, 'status-chip') }}">
+                {{ r['_status_label'] or status_key }}
+              </span>
+            </td>
+            <td>{{ r['createdon']|fmt_dt }}</td>
+            <td>{{ r[PREFIX+'completedon'] and r[PREFIX+'completedon']|fmt_dt }}</td>
+            <td class="text-nowrap text-truncate" style="max-width: 220px;" title="{{ accessories_val }}">{{ accessories_val }}</td>
+            <td class="text-nowrap text-truncate" style="max-width: 220px;" title="{{ issue_val }}">{{ issue_val }}</td>
+            <td class="text-nowrap text-truncate" style="max-width: 220px;" title="{{ work_val }}">{{ work_val }}</td>
+            <td class="text-nowrap text-truncate" style="max-width: 220px;" title="{{ note_val }}">{{ note_val }}</td>
+            <td class="text-end">
+              {% set gid = r[PREFIX+'warrantyticketid'] or r['id'] %}
+              <button type="button"
+                      class="btn btn-sm btn-outline-primary"
+                      data-role="open-warranty-update"
+                      data-action="{{ url_for('warranty_update', guid=gid) }}"
+                      data-guid="{{ gid }}"
+                      data-status="{{ status_key }}"
+                      data-note="{{ note_val }}"
+                      data-work="{{ work_val }}">
+                Cập nhật
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+          {% else %}
+          <tr>
+            <td colspan="12" class="empty-state">Không tìm thấy phiếu nào khớp điều kiện.</td>
+          </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </section>
 </div>
-{% endif %}
 
 <div class="modal fade" id="warrantyUpdateModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg">

@@ -20,9 +20,8 @@
     .page{ width:210mm; min-height:297mm; margin:10mm auto; background:#fff;
       padding:10mm 12mm; box-shadow:0 0 0 1px #e5e7eb, 0 4px 20px rgba(0,0,0,.08); }
     header{ display:flex; align-items:flex-start; gap:10px; }
-    .logo{ width:46mm; height:18mm; display:flex; align-items:center; justify-content:flex-start; }
-    .logo .mark{ width:36px; height:36px; background:linear-gradient(180deg,#1f86ff,#0f5fd9); clip-path:polygon(0 60%,35% 0,72% 60%,35% 60%); opacity:.9; margin-right:6px; border-radius:2px; }
-    .logo .brand{ font-weight:800; letter-spacing:.5px; color:#1f2a44 }
+    .logo{ width:46mm; min-height:18mm; display:flex; align-items:center; justify-content:flex-start; }
+    .logo img{ height:34px; width:auto; display:block; }
     .title{ flex:1; text-align:center; margin-top:2mm; }
     .title h1{ margin:0; font-size:16pt; letter-spacing:.3px; }
     .title .en{ margin-top:2px; font-size:9pt; font-weight:700; color:#222; }
@@ -52,8 +51,7 @@
   <div class="page">
     <header>
       <div class="logo" aria-label="Logo">
-        <div class="mark"></div>
-  <div class="brand">{{ brand_name }}</div>
+        <img src="{{ url_for('static', filename='img/multimex_logo.png') }}" alt="Logo Multimex" loading="lazy">
       </div>
       <div class="title">
         <h1>BIÊN BẢN GIAO HÀNG VÀ NGHIỆM THU</h1>
